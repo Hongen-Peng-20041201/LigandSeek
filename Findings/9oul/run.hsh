@@ -1,0 +1,1 @@
+ligandseek build input/sample.json --candidates input/known_site.json --decisions input/known_site_decision.json --build-seed 43200000 --output output/seed_43200000

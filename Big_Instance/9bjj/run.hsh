@@ -1,0 +1,1 @@
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ligandseek infer input/sample.json --scope wide --find-seed 0 --match-seed 0 --build-seed 43200000 --k 11 --output output

@@ -1,0 +1,6 @@
+*.hsh text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.tsv text eol=lf
+install/locks/*.sha256 text eol=lf
+install/locks/*.txt text eol=lf
