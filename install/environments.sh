@@ -14,11 +14,12 @@ conda_prefix() {
         manager="$prefix/bin/micromamba"
         if [[ ! -x "$manager" ]]; then
             fetch 'https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar.bz2' "$scratch/micromamba.tar.bz2"
-            printf '%s  %s\n' 9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b "$scratch/micromamba.tar.bz2" | sha256sum -c -
+            check_sha256 9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b "$scratch/micromamba.tar.bz2" micromamba
             tar -xjf "$scratch/micromamba.tar.bz2" -C "$scratch" bin/micromamba
             mv "$scratch/bin/micromamba" "$manager"
         fi
     fi
+    progress "Setting up $role with $manager in $target"
     MAMBA_ROOT_PREFIX="$prefix/mamba" "$manager" "$operation" -y -p "$target" --file "$lock"
     cp "$lock" "$target/.ligandseek-conda.txt"
 }
@@ -26,13 +27,16 @@ conda_prefix() {
 # 显式路径优先, 其次检查本安装目录或 PATH 中的 Python. 工具包名和版本来自上线时使用的运行环境.
 choose_python() {
     local supplied=$1 role=$2 probe=$3 candidate
+    progress "Checking Python for $role"
     if [[ -n "$supplied" ]]; then
+        progress "Checking supplied interpreter $supplied"
         "$supplied" -c "$probe" >&2 || return 1
         realpath -s "$(command -v "$supplied")"
         return
     fi
     for candidate in "$prefix/envs/$role/bin/python" "$(command -v python3 || true)"; do
         if [[ -x "$candidate" ]] && "$candidate" -c "$probe" >/dev/null 2>&1; then
+            progress "Reusing $candidate for $role"
             printf '%s\n' "$candidate"
             return
         fi
@@ -47,6 +51,7 @@ chem_python=$(choose_python "$chem_python" chemistry "$chem_probe")
 build_python=$(choose_python "$build_python" build "$build_probe")
 smi_python=$(choose_python "$smi_python" smi "$smi_probe")
 if [[ -z "$find_python" ]]; then
+    progress "Installing Find and Match dependencies"
     conda_prefix find
     find_python="$prefix/envs/find/bin/python"
     directory_asset native "$prefix"
@@ -57,12 +62,14 @@ if [[ -z "$find_python" ]]; then
     "$find_python" -c "$find_probe"
 fi
 if [[ -z "$chem_python" ]]; then
+    progress "Installing chemistry dependencies"
     conda_prefix chemistry
     chem_python="$prefix/envs/chemistry/bin/python"
     "$chem_python" -m pip install mrcfile==1.5.4
     "$chem_python" -c "$chem_probe"
 fi
 if [[ -z "$build_python" ]]; then
+    progress "Installing Build dependencies"
     conda_prefix build
     build_python="$prefix/envs/build/bin/python"
     "$build_python" -m pip install --index-url https://download.pytorch.org/whl/cu124 torch==2.6.0
@@ -71,6 +78,7 @@ if [[ -z "$build_python" ]]; then
     "$build_python" -c "$build_probe"
 fi
 if [[ -z "$smi_python" ]]; then
+    progress "Installing SMI-TED dependencies"
     directory_asset native "$prefix"
     smi_python="$prefix/envs/smi/bin/python"
     "$find_python" -m venv --system-site-packages "$prefix/envs/smi"

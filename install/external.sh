@@ -1,13 +1,17 @@
 # 官方工具和预训练参数. 本文件由 install.sh 读取, 每次公开运行使用安装时记录的本机路径.
 verified_download() {
     local url=$1 destination=$2 sha=$3
-    if [[ -s "$destination" ]] && printf '%s  %s\n' "$sha" "$destination" | sha256sum --status -c -; then return; fi
+    if [[ -s "$destination" ]] && printf '%s  %s\n' "$sha" "$destination" | sha256sum --status -c -; then
+        progress "Reusing verified file $destination"
+        return 0
+    fi
     mkdir -p "$(dirname "$destination")"
     fetch "$url" "$scratch/candidate"
-    printf '%s  %s\n' "$sha" "$scratch/candidate" | sha256sum -c -
+    check_sha256 "$sha" "$scratch/candidate" "${destination##*/}"
     mv "$scratch/candidate" "$destination"
 }
 
+progress "[2/6] UCSF Chimera Classic 1.19"
 if [[ -z "$chimera" ]]; then
     for candidate in "$prefix/tools/chimera/bin/chimera" "$(command -v chimera || true)"; do
         if [[ -x "$candidate" ]] && "$candidate" --version 2>&1 | grep '1.19 (build 42556)' >/dev/null; then chimera=$candidate; break; fi
@@ -22,34 +26,44 @@ if [[ -z "$chimera" ]]; then
     binary="$cache/chimera-1.19-linux_x86_64_osmesa.bin"
     md5=aace74cbbbb3dfc5acc7d88b2851ae44
     if ! printf '%s  %s\n' "$md5" "$binary" | md5sum --status -c - 2>/dev/null; then
-        curl --fail --show-error --silent --retry 3 --cookie-jar "$scratch/cookies" \
+        download 'Chimera download link' "$ucsf/chimera/cgi-bin/secure/chimera-get.py" --cookie-jar "$scratch/cookies" \
             --data-urlencode 'file=linux_x86_64_osmesa/chimera-1.19-linux_x86_64_osmesa.bin' --data-urlencode 'choice=Accept' \
-            -o "$scratch/notice" "$ucsf/chimera/cgi-bin/secure/chimera-get.py"
+            -o "$scratch/notice"
         link=$(sed -n 's/.*content="[0-9][0-9]*;url=\([^"]*\)".*/\1/p' "$scratch/notice" | head -n 1 | sed 's/&amp;/\&/g')
         case "$link" in https://*) ;; /*) link="$ucsf$link" ;; *) echo 'The UCSF license form supplied no download URL.' >&2; exit 1 ;; esac
-        curl --fail --show-error --silent --location --retry 3 --cookie "$scratch/cookies" -o "$scratch/chimera.bin" "$link"
-        [[ $(wc -c < "$scratch/chimera.bin") -eq 149448194 ]]
-        printf '%s  %s\n' "$md5" "$scratch/chimera.bin" | md5sum -c -
+        download "${binary##*/}" "$link" --location --cookie "$scratch/cookies" -o "$scratch/chimera.bin"
+        [[ $(wc -c < "$scratch/chimera.bin") -eq 149448194 ]] || {
+            progress "Unexpected Chimera installer size. Check the UCSF download and retry."
+            exit 1
+        }
+        printf '%s  %s\n' "$md5" "$scratch/chimera.bin" | md5sum -c - || {
+            progress "Chimera installer checksum failed. Download it again from UCSF."
+            exit 1
+        }
         mv "$scratch/chimera.bin" "$binary"
     fi
+    progress "Installing Chimera from $binary"
     mkdir -p "$prefix/tools"
     chmod u+x "$binary"
     printf '%s\n0\n\n' "$prefix/tools/chimera" | "$binary"
     chimera="$prefix/tools/chimera/bin/chimera"
 fi
+progress "Checking $chimera"
 "$chimera" --version 2>&1 | grep '1.19 (build 42556)'
 chimera=$(realpath -s "$(command -v "$chimera")")
 
+progress "[3/6] IBM SMI-TED weights, vocabulary, and encoder"
 provided_smi=${smi_model:+yes}
 smi_model=${smi_model:-"$prefix/tools/smi-ted"}
 hf="${HF_ENDPOINT:-https://huggingface.co}/ibm-research/materials.smi-ted/resolve/414c3ea0a8603ef49d1c5bb3db336e09877c01ce"
 while read -r sha file; do
     if [[ -z "$provided_smi" ]]; then verified_download "$hf/$file" "$smi_model/$file" "$sha"
-    else (cd "$smi_model" && printf '%s  %s\n' "$sha" "$file" | sha256sum -c -); fi
+    else (cd "$smi_model" && check_sha256 "$sha" "$file" "$file"); fi
 done < "$root/install/locks/smi-ted.sha256"
 smi_model=$(cd "$smi_model" && pwd)
 
 ca2_probe='import CryoAtom2, torch; from pathlib import Path; assert CryoAtom2.__version__=="2.1.1"; assert all((Path(CryoAtom2.__file__).parent/"checkpoint"/n).is_file() for n in ("CryoNet.pth","CryoNet_no_seq.pth","RUNet.pth")); assert all((Path(torch.hub.get_dir())/"checkpoints"/n).is_file() for n in ("RNA-FM_pretrained.pth","esm2_t33_650M_UR50D.pt","esm2_t33_650M_UR50D-contact-regression.pt"))'
+progress "[4/6] CryoAtom2 and its pretrained models"
 if [[ -z "$ca2_python" && -x "$prefix/bin/cryoatom-python" ]]; then ca2_python="$prefix/bin/cryoatom-python"; fi
 ca2_python=$(choose_python "$ca2_python" cryoatom "$ca2_probe")
 if [[ -z "$ca2_python" ]]; then
@@ -62,7 +76,7 @@ if [[ -z "$ca2_python" ]]; then
     ca2_dir="$prefix/tools/CryoAtom-$revision"
     mkdir -p "$prefix/tools"
     if [[ ! -d "$ca2_dir" ]]; then
-        fetch "https://codeload.github.com/YangLab-SDU/CryoAtom/tar.gz/$revision" "$scratch/source.tar.gz"
+        fetch "https://codeload.github.com/YangLab-SDU/CryoAtom/tar.gz/$revision" "$scratch/source.tar.gz" "CryoAtom-$revision.tar.gz"
         tar xzf "$scratch/source.tar.gz" -C "$scratch"
         mv -T "$scratch/CryoAtom-$revision" "$ca2_dir"
     fi
@@ -72,7 +86,10 @@ if [[ -z "$ca2_python" ]]; then
     if ! (cd "$checkpoint" && sha256sum --status -c "$root/install/locks/cryoatom-weights.sha256"); then
         fetch "$yanglab/checkpoints_v2.1.zip" "$scratch/checkpoints.zip"
         unzip -joq "$scratch/checkpoints.zip" '*CryoNet.pth' '*CryoNet_no_seq.pth' '*RUNet.pth' -d "$checkpoint"
-        (cd "$checkpoint" && sha256sum -c "$root/install/locks/cryoatom-weights.sha256")
+        (cd "$checkpoint" && sha256sum -c "$root/install/locks/cryoatom-weights.sha256") || {
+            progress "CryoAtom2 checkpoint verification failed. Check checkpoints_v2.1.zip and retry."
+            exit 1
+        }
     fi
     chmod +x "$ca2_dir/CryoAtom2/utils/getp"
     "$ca2_python" -m pip install --no-deps --no-build-isolation --editable "$ca2_dir"

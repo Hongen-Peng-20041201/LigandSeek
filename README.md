@@ -4,26 +4,50 @@ LigandSeek uses a cryo-EM density map and a list of candidate SMILES to find lig
 
 ## Install
 
-Use a Linux x86-64 machine with an NVIDIA Ampere, Ada, or Hopper GPU and a driver that supports CUDA 12.4. The large examples are sized for a GPU with 80 GB of memory. Clone the release and follow the [installation guide](install/README.md) to set up the Python environments, model weights, and external tools.
+LigandSeek runs on Linux x86-64 with an NVIDIA Ampere, Ada, or Hopper GPU and a driver that supports CUDA 12.4. The large examples are sized for a GPU with 80 GB of memory.
+
+**1. Clone the repository.** Install on a machine with internet access. On a cluster, choose an installation directory that is accessible at the same path on the GPU nodes.
 
 ```bash
-git clone --branch v1.0.0 https://github.com/Hongen-Peng-20041201/LigandSeek.git
+git clone --branch main https://github.com/Hongen-Peng-20041201/LigandSeek.git
 cd LigandSeek
+```
+
+**2. Install the Python environments, external tools, and models.** If you have read and accept the [UCSF Chimera noncommercial license](https://www.cgl.ucsf.edu/chimera/cgi-bin/secure/chimera-get.py?file=linux_x86_64_osmesa/chimera-1.19-linux_x86_64_osmesa.bin), choose **one** of the commands below. For an existing Chimera installation or a custom directory, see the [installation guide](install/README.md).
+
+**Hugging Face mirror** (recommended for users in mainland China)
+
+```bash
+HF_ENDPOINT=https://hf-mirror.com bash install.sh --accept-chimera-noncommercial-license
+```
+
+**Official Hugging Face endpoint** (default when `HF_ENDPOINT` is unset)
+
+```bash
+bash install.sh --accept-chimera-noncommercial-license
+```
+
+The third-party mirror changes only where the installer requests IBM SMI-TED files. Both options use the same model revision and SHA-256 checksums. Downloads from GitHub, PyTorch, and UCSF use their usual sources.
+
+**3. Load LigandSeek after installation succeeds.** Wait for `Installed.` before running these commands. In a new shell, repeat the `source` command. If installation stops early, see [Troubleshooting](install/README.md#troubleshooting).
+
+```bash
+source "$HOME/.local/ligandseek/environment.sh"
+ligandseek --help
 ```
 
 ## Run an example
 
-Load the installation environment from the path reported by the installer. For the default installation, run the following from the repository root.
+Start in the repository root. On a cluster, run `bash run.hsh` on a GPU compute node with the LigandSeek environment loaded.
 
 ```bash
-source "$HOME/.local/ligandseek/environment.sh"
 cd Big_Instance/9pxm
 curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.0.0/9pxm.tar.gz
 tar -xzf 9pxm.tar.gz
 bash run.hsh
 ```
 
-Each example has a `run.hsh` command and a matching archive on the [release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). Extract the archive in its corresponding example directory and run the command there. The release provides `SHA256SUMS` for checking downloads.
+The installer and examples use the [v1.0.0 release assets](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). For each example, extract the matching archive in its example directory and run `bash run.hsh` there. The release provides `SHA256SUMS` for checking downloads.
 
 | Directory | Example directories |
 | --- | --- |

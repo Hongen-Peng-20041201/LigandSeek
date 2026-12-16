@@ -35,6 +35,7 @@ while (($#)); do
 done
 mkdir -p "$prefix"
 prefix=$(cd "$prefix" && pwd)
+printf 'Installing LigandSeek in %s\n' "$prefix" >&2
 exec 9>"$prefix/.install.lock"
 flock -x 9
 release=v1.0.0
@@ -47,11 +48,54 @@ export PIP_CACHE_DIR=${PIP_CACHE_DIR:-"$prefix/downloads/pip"}
 scratch=$(mktemp -d "$prefix/.install.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 
+# 日志写入标准错误, 避免混入 choose_python 等命令替换返回的路径.
+progress() {
+    printf '%s\n' "$*" >&2
+}
+
+# 仅显示资源名和初始主机, 不打印可能带有凭据或签名的完整 URL.
+download() {
+    local name=$1 url=$2 host meter=--silent rc
+    shift 2
+    host=${url#*://}
+    host=${host%%[/?#]*}
+    host=${host##*@}
+    progress "Downloading $name from $host"
+    if [[ -t 2 ]]; then meter=--progress-bar; fi
+    curl --fail --show-error "$meter" --retry 3 "$@" "$url" || {
+        rc=$?
+        progress "Failed to download $name from $host (curl exit code $rc)."
+        case "$rc" in
+            5|6|7|18|28|56)
+                progress "Check network access to $host and any redirect destination."
+                if [[ "$host" == huggingface.co ]]; then
+                    progress "To try the SMI-TED mirror, prefix your install command with HF_ENDPOINT=https://hf-mirror.com"
+                elif [[ "$host" == hf-mirror.com ]]; then
+                    progress "To try huggingface.co, unset HF_ENDPOINT and omit the mirror prefix."
+                fi ;;
+            22) progress "Check the HTTP error above and whether the resource is available." ;;
+            23) progress "Check free space, quota, and write permissions in $prefix." ;;
+            35|60) progress "Check the system clock and TLS certificate configuration." ;;
+            *) progress "See the curl error above and install/README.md for troubleshooting." ;;
+        esac
+        return "$rc"
+    }
+}
+
+check_sha256() {
+    local sha=$1 path=$2 name=$3
+    printf '%s  %s\n' "$sha" "$path" | sha256sum --status -c - || {
+        progress "SHA-256 verification failed for $name. Check the source and download the file again."
+        return 1
+    }
+    progress "Verified SHA-256 for $name"
+}
+
 # 下载、核验与解包只发生在安装阶段. 每个归档内的首级目录与安装目录名相同.
 fetch() {
-    local url=$1 destination=$2
-    curl --fail --show-error --silent --location --connect-timeout 20 --speed-time 120 --speed-limit 512 \
-        --retry 3 --output "$scratch/download" "$url"
+    local url=$1 destination=$2 name=${3:-${1##*/}}
+    download "$name" "$url" --location --connect-timeout 20 --speed-time 120 --speed-limit 512 \
+        --output "$scratch/download" || return $?
     mv -f -- "$scratch/download" "$destination"
 }
 asset() {
@@ -69,23 +113,30 @@ asset() {
             fetch "$base_url/$name" "$archive"
         fi
     fi
-    printf '%s  %s\n' "$checksum" "$archive" | sha256sum --status -c -
+    check_sha256 "$checksum" "$archive" "$name"
 }
 directory_asset() {
     local role=$1 dest=$2
-    [[ -d "$dest/$role" ]] && return 0
+    if [[ -d "$dest/$role" ]]; then
+        progress "Using existing directory $dest/$role"
+        return 0
+    fi
     asset "$role.tar.gz"
+    progress "Extracting $role.tar.gz"
     tar -xzf "$archive" -C "$scratch"
     mv -T -- "$scratch/$role" "$dest/$role"
 }
+progress "[1/6] Python environments for Find, Match, chemistry, Build, and SMI-TED"
 source "$root/install/environments.sh"
 source "$root/install/external.sh"
+progress "[5/6] LigandSeek models, libraries, and CCD data (release assets $release)"
 for role in find match build libraries ccd; do
     variable="${role}_dir"
     source_dir=${!variable:-}
     if [[ -z "$source_dir" && -n "$models_root" ]]; then source_dir="$models_root/$role"; fi
     if [[ -n "$source_dir" ]]; then
         source_dir=$(cd "$source_dir" && pwd -P)
+        progress "Using $role from $source_dir"
         if [[ "$role" == ccd && "$source_dir" != "$models/ccd" ]]; then
             if [[ ! -d "$models/ccd" ]]; then
                 cp -rL -- "$source_dir" "$scratch/ccd"
@@ -102,6 +153,7 @@ if [[ ! -s "$models/ccd/components.cif.gz" ]]; then
 fi
 
 # 公开的两个纯 Python 包集中放在一个目录, 各解释器可以独立复用, 无须更改用户已有环境.
+progress "[6/6] Installing LigandSeek packages and writing environment.sh"
 cp -R -- "$root/Infer" "$root/Prepare" "$scratch/"
 "$find_python" -m pip install --no-index --no-deps --no-build-isolation --upgrade \
     --target "$prefix/packages" "$scratch/Infer" "$scratch/Prepare"
