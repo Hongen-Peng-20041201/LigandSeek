@@ -53,16 +53,85 @@ progress() {
     printf '%s\n' "$*" >&2
 }
 
+# 跟随重定向时只采用最后一组响应头. Retry-After 可以是十进制秒数或 HTTP 日期.
+smi_retry_delay() {
+    local headers=$1 fallback=$2 after when delay
+    after=$(awk '
+        /^HTTP\// { value = "" }
+        tolower($0) ~ /^retry-after:/ {
+            sub(/^[^:]+:[[:space:]]*/, "")
+            sub(/[[:space:]]+$/, "")
+            value = $0
+        }
+        # 超长秒数只需判断是否超限, 避免直接交给 Bash 做整数运算.
+        END {
+            if (value ~ /^[0-9]+$/) value = (value + 0 > 300 ? 301 : value + 0)
+            print value
+        }
+    ' "$headers") || return 1
+    if [[ $after =~ ^[0-9]+$ ]]; then
+        delay=$after
+    elif [[ $after =~ ^[A-Za-z]{3}.*[0-9]{2}:[0-9]{2}:[0-9]{2} ]] && when=$(LC_ALL=C date -u -d "$after" +%s 2>/dev/null); then
+        delay=$((when - $(date +%s)))
+        if (( delay < 0 )); then delay=0; fi
+    else
+        delay=$fallback
+    fi
+    if (( delay > 300 )); then
+        progress "Retry-After exceeds 300 seconds. Please retry the installation later."
+        return 1
+    fi
+    printf '%s\n' "$((delay + 2 + RANDOM % 9))"
+}
+
+# curl 7.29 的 --fail 可能在读到 Retry-After 前退出. 先取最终状态码, 只有 2xx 才允许 fetch 移交文件.
+# 三个 SMI-TED 文件各自最多重试三次, 由同一循环处理限流和临时故障, 不叠加 curl 的内置重试.
+smi_ted_transfer() {
+    local headers="$scratch/smi.headers" status rc attempt delay
+    for attempt in 0 1 2 3; do
+        rc=0
+        status=$(curl --retry 0 --dump-header "$headers" --write-out '%{http_code}' "$@") || rc=$?
+        if (( rc == 0 )); then
+            case "$status" in
+                2??) return 0 ;;
+                429) progress "HTTP 429: SMI-TED download rate limit reached." ;;
+                408|500|502|503|504|522|524) progress "Temporary HTTP error $status." ;;
+                *) progress "Unexpected HTTP status $status for SMI-TED."; return 22 ;;
+            esac
+            rc=22
+        elif (( rc != 28 )); then
+            return "$rc"
+        fi
+        if (( attempt == 3 )); then
+            progress "SMI-TED download failed after 3 retries. Please retry the installation later."
+            return "$rc"
+        fi
+        if [[ $status == 429 ]]; then
+            delay=$(smi_retry_delay "$headers" "$((30 << attempt))") || return 22
+        else
+            delay=$((1 << attempt))
+        fi
+        progress "Retrying in $delay seconds ($((attempt + 1))/3)."
+        sleep "$delay" || return $?
+    done
+}
+
 # 仅显示资源名和初始主机, 不打印可能带有凭据或签名的完整 URL.
 download() {
     local name=$1 url=$2 host meter=--silent rc
+    local -a transfer
     shift 2
     host=${url#*://}
     host=${host%%[/?#]*}
     host=${host##*@}
     progress "Downloading $name from $host"
     if [[ -t 2 ]]; then meter=--progress-bar; fi
-    curl --fail --show-error "$meter" --retry 3 "$@" "$url" || {
+    if [[ "$url" == */ibm-research/materials.smi-ted/resolve/* ]]; then
+        transfer=(smi_ted_transfer --show-error "$meter")
+    else
+        transfer=(curl --fail --show-error "$meter" --retry 3)
+    fi
+    "${transfer[@]}" "$@" "$url" || {
         rc=$?
         progress "Failed to download $name from $host (curl exit code $rc)."
         case "$rc" in
