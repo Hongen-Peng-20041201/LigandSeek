@@ -6,14 +6,18 @@ LigandSeek uses a cryo-EM density map and a list of candidate SMILES to find lig
 
 LigandSeek runs on Linux x86-64 with an NVIDIA Ampere, Ada, or Hopper GPU and a driver that supports CUDA 12.4. The large examples are sized for a GPU with 80 GB of memory.
 
-**1. Clone the repository.** Install on a machine with internet access. On a cluster, choose an installation directory that is accessible at the same path on the GPU nodes.
+For advanced options or troubleshooting, see the [installation guide](install/README.md).
+
+**1. Clone the repository** on a machine with internet access.
 
 ```bash
 git clone --branch main https://github.com/Hongen-Peng-20041201/LigandSeek.git
 cd LigandSeek
 ```
 
-**2. Install the Python environments, external tools, and models.** If you have read and accept the [UCSF Chimera noncommercial license](https://www.cgl.ucsf.edu/chimera/cgi-bin/secure/chimera-get.py?file=linux_x86_64_osmesa/chimera-1.19-linux_x86_64_osmesa.bin), choose **one** of the commands below. For an existing Chimera installation or a custom directory, see the [installation guide](install/README.md).
+**2. Install LigandSeek.** The installer puts the Python environments, tools, and models in `~/.local/ligandseek/` by default. On a cluster, make sure the GPU nodes can access this directory at the same path.
+
+If you have read and accept the [UCSF Chimera noncommercial license](https://www.cgl.ucsf.edu/chimera/cgi-bin/secure/chimera-get.py?file=linux_x86_64_osmesa/chimera-1.19-linux_x86_64_osmesa.bin), choose **one** of the commands below.
 
 **Hugging Face mirror** (recommended for users in mainland China)
 
@@ -27,34 +31,38 @@ HF_ENDPOINT=https://hf-mirror.com bash install.sh --accept-chimera-noncommercial
 bash install.sh --accept-chimera-noncommercial-license
 ```
 
-The third-party mirror changes only where the installer requests IBM SMI-TED files. Both options use the same model revision and SHA-256 checksums. Downloads from GitHub, PyTorch, and UCSF use their usual sources.
+The third-party mirror applies only to IBM SMI-TED downloads. Both options use the same model revision and SHA-256 checksums.
 
-**3. Load LigandSeek after installation succeeds.** Wait for `Installed.` before running these commands. In a new shell, repeat the `source` command. If installation stops early, see [Troubleshooting](install/README.md#troubleshooting).
+**3. Load LigandSeek.** Wait for the installer to print `Installed.` before running these commands.
 
 ```bash
 source "$HOME/.local/ligandseek/environment.sh"
 ligandseek --help
 ```
 
+Repeat the `source` command in each new shell.
+
 ## Run an example
 
-Start in the repository root. On a cluster, run `bash run.hsh` on a GPU compute node with the LigandSeek environment loaded.
+The [v1.0.0 release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0) provides the model files used by the installer, sample archives, and `SHA256SUMS` for verifying downloads.
+
+Start with 9PXM. From the repository root, download and extract the archive.
 
 ```bash
 cd Big_Instance/9pxm
 curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.0.0/9pxm.tar.gz
 tar -xzf 9pxm.tar.gz
+```
+
+You can [visualize the supplied predictions in ChimeraX](visualization/README.md) immediately and save a portable session with embedded maps.
+
+To regenerate the predictions, run the following command in `Big_Instance/9pxm/` with the LigandSeek environment loaded. On a cluster, use a GPU compute node. This replaces the supplied predictions in `output/`.
+
+```bash
 bash run.hsh
 ```
 
-The installer and examples use the [v1.0.0 release assets](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). For each example, extract the matching archive in its example directory and run `bash run.hsh` there. The release provides `SHA256SUMS` for checking downloads.
-
-| Directory | Example directories |
-| --- | --- |
-| `Big_Instance` | `9pxm`, `5jul`, `9k5e`, `9bjj` |
-| `Findings` | `5jzc`, `8pqv`, `9oul` |
-
-`input/` contains the prepared sample and source materials, `reference/` contains deposited structures, and `output/` contains the supplied predictions. Running the example regenerates its prediction directory. The 9OUL example runs Build with a supplied site and identity. Its predictions are under `output/seed_43200000/`. The 9K5E source map is in the separate `9k5e-map.tar.gz` archive. Extract it in the same directory if you need the original map.
+For the other examples in `Big_Instance/`, replace `9pxm` with `5jul`, `9k5e`, or `9bjj` in the commands above. The original 9K5E map is available separately as `9k5e-map.tar.gz`. You can run and visualize 9K5E without it.
 
 ## Use your own map
 

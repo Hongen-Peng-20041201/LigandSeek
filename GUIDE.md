@@ -1,20 +1,27 @@
 # LigandSeek user guide
 
-## Input and output directories
+## Example directory structure
 
-Each supplied case archive extracts into the matching example directory.
+Each example includes prepared inputs, reference structures, and precomputed predictions. After extracting the 9PXM archive in `Big_Instance/9pxm/`, you should see the following files and directories.
 
 ```text
-input/
-  sample.json       # Paths to the prepared receptor, experimental map, simulated map, and embeddings
-reference/          # Deposited structures for comparison
-output/             # Predictions, starting with the run record and stage summaries
-run.hsh             # Command tracked with the example
+9pxm/
+├── input/          # Prepared inputs for prediction
+│   └── sample.json # Paths to the input files
+├── reference/      # Deposited structures for comparison
+├── output/         # Precomputed predictions
+└── run.hsh         # Script to reproduce the predictions
 ```
 
-`input/` also includes the original map, sequence, and candidate SMILES. The 9K5E map is supplied separately on the same Release page. The 9OUL example includes a known-site candidate file and a decision file under `input/`. It places Build output in `output/seed_43200000/`.
+You can [visualize the supplied predictions](visualization/README.md) immediately. To reproduce them, run `bash run.hsh` from the example directory.
 
-Set `--output` to a directory dedicated to predictions. When the directory already contains LigandSeek's `run.json` record, the prediction command deletes and recreates that directory. Keep inputs and reference files outside it.
+### Notes
+
+- Because of the limitation upload size of git release, the original experimental map is available separately as `9k5e-map.tar.gz` on the [release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). You can run and visualize 9K5E without downloading it.
+
+- Choose the output directory carefully. If the directory specified by `--output` contains a `run.json` file, LigandSeek deletes and recreates the entire directory. Keep inputs, reference structures, and other important files outside it.
+
+- To keep the supplied predictions, change `--output` in `run.hsh` to a new directory before rerunning the example.
 
 ## Prepare a new sample
 
