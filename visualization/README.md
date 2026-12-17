@@ -10,7 +10,7 @@ cd ../..
 
 ## 1. Install ChimeraX
 
-Already have ChimeraX? Skip to [step 2](#2-visualize-your-results) and use `--chimerax` to specify its location. To run ChimeraX only on your own computer, [go to step 3](#3-export-materials-only).
+Already have ChimeraX? Skip to [step 2](#2-visualize-your-results) and use `--chimerax` to specify its location. If you only want to export the running results, [go to step 3](#3-export-the-resulting-materials-only).
 
 If you have read and accepted the [UCSF ChimeraX noncommercial license](https://www.rbvi.ucsf.edu/chimerax/cgi-bin/secure/chimerax-get.py?file=1.3/linux/ChimeraX-1.3.tar.gz), run the following command once.
 
@@ -18,7 +18,7 @@ If you have read and accepted the [UCSF ChimeraX noncommercial license](https://
 bash visualization/install_chimerax.sh --accept-chimerax-noncommercial-license
 ```
 
-This downloads and verifies ChimeraX 1.3, tests session export and installs it in `ChimeraX/`. An existing executable there is reused.
+This command automatically installs ChimeraX 1.3 in the `ChimeraX/` directory at the root of the `LigandSeek` repository. If ChimeraX is already installed there, it will be reused.
 
 ## 2. Visualize your results
 
@@ -31,21 +31,21 @@ Replace `Big_Instance/9pxm` with your sample directory, such as `result` from `l
 - **`visualization.cxs`** contains all structures and maps. Copy this file to your computer and open it in ChimeraX.
 - **`visualization/`** contains the materials used to create the session.
 
-To use a different ChimeraX installation, specify its executable instead.
+If you installed ChimeraX in step 1, its location is detected automatically. To use a different ChimeraX installation, specify the path to the ChimeraX executable (including `bin/ChimeraX`, rather than the installation directory).
 
 ```bash
 bash visualization/visualize.sh Big_Instance/9pxm --chimerax /path/to/bin/ChimeraX
 ```
 
-On a desktop, add `--gui` to use the display's OpenGL driver.
+The session can be generated without a graphical desktop or GPU. On a desktop computer, you can add --gui to launch ChimeraX with its graphical interface and enable GPU-accelerated rendering if supported.
 
-## 3. Export materials only
+## 3. Export the resulting materials only
 
 ```bash
 bash visualization/visualize.sh Big_Instance/9pxm --materials-only
 ```
 
-This creates only `visualization/` and skips ChimeraX. Copy the entire directory to your computer. In a fresh ChimeraX window, choose **File → Open** and select `visualization/open.py`. It opens the scene and saves `visualization.cxs` beside the directory.
+This arranges and creates `visualization/` from the inputs and running results of LigandSeek, without the need of ChimeraX. You can copy the entire directory to your computer, and in a fresh ChimeraX window, choose **File → Open** then select `visualization/open.py`. It will open the scene and saves `visualization.cxs` beside the directory.
 
 ## 4. Explore the ChimeraX session
 
@@ -55,7 +55,7 @@ Expand groups in the **Models** panel to show or hide individual objects.
 | --- | --- |
 | Receptors | A pale blue surface shows the reference receptor when available, otherwise the input receptor. |
 | Experimental density | Hidden. |
-| Reference small molecules | Shown in cyan. Each molecule has an eligibility label. |
+| Reference small molecules | Shown in cyan. Each molecule has an `eligibility` label. |
 | Other reference ligands | Hidden. |
 | Predicted poses | Each site has up to five poses ranked by the model. Rank 1 is pink and visible. The others are hidden. |
 | Find blobs | All hidden. Find labels high-confidence regions independently of docking decisions. |

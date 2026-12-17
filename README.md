@@ -54,7 +54,6 @@ curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v
 tar -xzf 9pxm.tar.gz
 ```
 
-You can [visualize the supplied predictions in ChimeraX](visualization/README.md) immediately and save a portable session with embedded maps.
 
 To regenerate the predictions, run the following command in `Big_Instance/9pxm/` with the LigandSeek environment loaded. On a cluster, use a GPU compute node. This replaces the supplied predictions in `output/`.
 
@@ -62,14 +61,14 @@ To regenerate the predictions, run the following command in `Big_Instance/9pxm/`
 bash run.hsh
 ```
 
-For the other examples in `Big_Instance/`, replace `9pxm` with `5jul`, `9k5e`, or `9bjj` in the commands above. The original 9K5E map is available separately as `9k5e-map.tar.gz`. You can run and visualize 9K5E without it.
+You can [visualize the supplied predictions in ChimeraX](visualization/README.md) at any stage and save a portable session with embedded maps. For the other examples in `Big_Instance/`, replace `9pxm` with `5jul`, `9k5e`, or `9bjj` in the commands above. The original 9K5E map is available separately as `9k5e-map.tar.gz`. You can run and visualize 9K5E without it. For directory details and rerun notes across all four examples, see the [examples guide](Big_Instance/README.md).
 
 ## Use your own map
 
-Create `raw.json` next to your input files. The [user guide](GUIDE.md) shows a complete example and explains receptor choices, stage commands, and result files.
+Place your raw map and `raw.json` in a task directory and run LigandSeek end-to-end. The [user guide](GUIDE.md) shows a complete 9BJJ walkthrough (input layout, preparation, end-to-end inference, and visualization); see the [advanced usage guide](ADVANCED_GUIDE.md) for staged workflows, manual `decisions.json` overrides, and full CLI options.
 
 ```bash
-ligandseek run raw.json --output result
+ligandseek run raw/raw.json --output .
 ```
 
-Find and Build dataset memberships are listed in [the user guide](GUIDE.md#dataset-splits). The LigandSeek source and weights are under [Apache-2.0](LICENSE) and [CC BY 4.0](WEIGHTS_LICENSE.md), respectively. [Third-party components](install/THIRD_PARTY.md) retain their own terms.
+The LigandSeek source and weights are under [Apache-2.0](LICENSE) and [CC BY 4.0](WEIGHTS_LICENSE.md), respectively. [Third-party components](install/THIRD_PARTY.md) retain their own terms.

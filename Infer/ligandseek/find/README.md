@@ -9,4 +9,4 @@
 | `centered/F2_centered.npz` | Features for Match, stored for the local boxes referenced by `centered_box_index`. |
 | `inputs/` | Density grids and receptor tokens used to construct the stage inputs. |
 
-If `voxel_offsets` is `[0,10,25]`, the second region uses entries 10 through 24 of `voxel_index_global_zyx` and `source_probability`. See [prepared sample fields](../../SELECTION.md).
+If `voxel_offsets` is `[0,10,25]`, the second region uses entries 10 through 24 of `voxel_index_global_zyx` and `source_probability`. See [prepared sample and prediction fields](../../README.md).
