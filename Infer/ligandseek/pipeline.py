@@ -41,7 +41,7 @@ def run_sample(
     在 output 新目录保存一个样本的阶段文件. 成功写出所选阶段后返回 None.
 
     输入:
-        - sample: Path, 单样本 JSON. sample_id 标识样本与受体条件, 如 "demo-ca2". 样本字段见 SELECTION.md.
+        - sample: Path, 单样本 JSON. sample_id 标识样本与受体条件, 如 "demo-ca2". 样本字段见 Infer/README.md.
             - experimental_map: 实验密度图路径, 体素按 ZYX 编号.
             - receptor_cif: 含所选受体的 mmCIF, 世界坐标单位 Å. prepare_inputs 提取受体原子, 也可读取含配体的完整复合物.
             - simulated_map: 相同受体在实验网格上的模拟密度路径.

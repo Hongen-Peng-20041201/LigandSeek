@@ -195,6 +195,39 @@ directory_asset() {
     tar -xzf "$archive" -C "$scratch"
     mv -T -- "$scratch/$role" "$dest/$role"
 }
+
+# 已解压的目录可能只剩部分文件. 检查运行入口和固定资产, 不要求按需生成的 CCD 模板齐全.
+check_model_files() {
+    local base=$1 file failed=0
+    local ada=libraries/AdaLigand/Data_Preprocessing
+    local -a required=(
+        find/{config.yaml,runtime.yaml,model.ckpt}
+        find/calibration/{ca2,deposited}/{F2_semantic,F2_gaussian}.json
+        match/BEST.pt build/{train.yml,step=24800.ckpt}
+        libraries/Pocket_Plus/src/datasets/{stage1_dataset,stage1_requests}.py
+        libraries/Pocket_Plus/src/inference/{artifacts,blobs,centered,checkpoint,full_map,scoring}.py
+        libraries/Matcher/matcher/{data/smiles_graph,datasets/candidate_data,model/config,model/ligand_matcher,training/checkpointing}.py
+        libraries/Matcher/ops/matcher/build_smiles_assets.py
+        libraries/PocketXMol/docking/{assets,dataset,evaluation,sampling,smiles}.py
+        "$ada"/Ori_Data/adaligand_preprocessing/external_tools/{chimera,model_cif}.py
+        "$ada"/Ori_Data/adaligand_preprocessing/geometry/mrc.py
+        "$ada"/Ori_Data/adaligand_preprocessing/stages/{stage_a,stage_c/constants,stage_c/pipeline,stage_c/receptor}.py
+        "$ada"/Ori_Data_upgrade/ligand_language_model/{artifacts,encode_smi_ted,model_results}.py
+        ccd/components.cif.gz
+    )
+    for file in "${required[@]}"; do
+        if [[ ! -f "$base/$file" || ! -r "$base/$file" || ! -s "$base/$file" ]]; then
+            progress "Missing, unreadable, or empty model file: $base/$file"
+            failed=1
+        fi
+    done
+    if (( failed )); then
+        progress "Restore the listed files from the matching release or check your model paths and permissions."
+        progress "Rerun the same installer command. See install/README.md for recovery instructions."
+        return 1
+    fi
+}
+
 progress "[1/6] Python environments for Find, Match, chemistry, Build, and SMI-TED"
 source "$root/install/environments.sh"
 source "$root/install/external.sh"
@@ -204,22 +237,32 @@ for role in find match build libraries ccd; do
     source_dir=${!variable:-}
     if [[ -z "$source_dir" && -n "$models_root" ]]; then source_dir="$models_root/$role"; fi
     if [[ -n "$source_dir" ]]; then
-        source_dir=$(cd "$source_dir" && pwd -P)
+        source_dir=$(cd "$source_dir" && pwd -P) || {
+            progress "Cannot access the $role model directory. Check the model path and permissions."
+            exit 1
+        }
         progress "Using $role from $source_dir"
         if [[ "$role" == ccd && "$source_dir" != "$models/ccd" ]]; then
             if [[ ! -d "$models/ccd" ]]; then
                 cp -rL -- "$source_dir" "$scratch/ccd"
                 mv -T -- "$scratch/ccd" "$models/ccd"
             fi
-        elif [[ -d "$models/$role" ]]; then [[ $(cd "$models/$role" && pwd -P) == "$source_dir" ]]
+        elif [[ -d "$models/$role" ]]; then
+            if [[ $(cd "$models/$role" && pwd -P) != "$source_dir" ]]; then
+                progress "Existing $models/$role does not point to $source_dir. Check your model paths or use another --prefix."
+                exit 1
+            fi
         else ln -s "$source_dir" "$models/$role"; fi
     else directory_asset "$role" "$models"; fi
 done
-if [[ ! -s "$models/ccd/components.cif.gz" ]]; then
+# 词典单独发布. 仅在尚未安装时取回, 已有的空文件或失效链接交给下方检查报告.
+if [[ ! -e "$models/ccd/components.cif.gz" && ! -L "$models/ccd/components.cif.gz" ]]; then
     asset components.cif.gz
     cp "$archive" "$scratch/components.cif.gz"
     mv "$scratch/components.cif.gz" "$models/ccd/"
 fi
+progress "Checking required model files in $models"
+check_model_files "$models"
 
 # 公开的两个纯 Python 包集中放在一个目录, 各解释器可以独立复用, 无须更改用户已有环境.
 progress "[6/6] Installing LigandSeek packages and writing environment.sh"

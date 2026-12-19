@@ -44,6 +44,7 @@ The installer reports the current stage, file, and source host for direct downlo
 
 - **Missing `environment.sh`.** The installer creates this file near the end of installation. Check for `Installed.` and use the path it reports, especially with `--prefix`.
 - **Interrupted installation.** Rerun the same command with the same installation path. The installer can reuse compatible environments and verified files.
+- **Missing, unreadable, or empty model files.** Check the reported paths and permissions. For a standard installation, restore the affected files from the matching [release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0) after verifying the archive against `SHA256SUMS`. For shared models, check the paths with the directory owner. Keep the rest of the installation and rerun the same command. This check covers required files and does not rehash unpacked weights.
 - **`Reusing` after a fresh clone.** Cloning again leaves the installation directory intact. The installer also checks for compatible programs on your `PATH`.
 - **HTTP 429 during SMI-TED downloads.** The server is rate-limiting requests. The installer retries up to three times per file. If the server requests a wait longer than five minutes or retries run out, rerun the command later.
 - **Cannot reach Hugging Face or the mirror.** [Switch endpoints](#select-a-hugging-face-endpoint) and keep your other installation options.

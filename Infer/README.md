@@ -2,7 +2,7 @@
 
 This document specifies the prepared input manifest (`sample.json`), stage summary JSON files, and manual override format (`decisions.json`) used by `ligandseek infer`, `plan`, and `build`.
 
-For step-by-step usage, see the [user guide](../GUIDE.md) and the [advanced usage guide](../ADVANCED_GUIDE.md). For shared model weights and libraries under `--models`, see [MODELS.md](MODELS.md).
+For step-by-step usage, see the [user guide](https://github.com/Hongen-Peng-20041201/LigandSeek/blob/main/GUIDE.md) and the [advanced usage guide](https://github.com/Hongen-Peng-20041201/LigandSeek/blob/main/ADVANCED_GUIDE.md). For shared model weights and libraries under `--models`, see [MODELS.md](MODELS.md).
 
 ## Prepared sample (`sample.json`)
 
@@ -45,7 +45,7 @@ A `--decisions` file is a JSON array of per-region objects addressed by `blob_id
     "seed": 123
   },
   {
-    "blob_id": 13,
+    "blob_id": 10,
     "action": "skip"
   }
 ]
@@ -58,7 +58,7 @@ A `--decisions` file is a JSON array of per-region objects addressed by `blob_id
 
 ## Stage internals and Python entry points
 
-The CLI delegates to `run_sample` in [ligandseek/pipeline.py](ligandseek/pipeline.py), which executes each stage through [ligandseek/runtime.py](ligandseek/runtime.py) and computes docking plans via [ligandseek/selection.py](ligandseek/selection.py).
+The CLI delegates to `run_sample` in [ligandseek/pipeline.py](https://github.com/Hongen-Peng-20041201/LigandSeek/blob/main/Infer/ligandseek/pipeline.py), which executes each stage through [ligandseek/runtime.py](https://github.com/Hongen-Peng-20041201/LigandSeek/blob/main/Infer/ligandseek/runtime.py) and computes docking plans via [ligandseek/selection.py](https://github.com/Hongen-Peng-20041201/LigandSeek/blob/main/Infer/ligandseek/selection.py).
 
 For stage-specific intermediate files under `find/`, `match/`, and `build/`, see:
 

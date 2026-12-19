@@ -16,7 +16,7 @@ ligandseek = "ligandseek.__main__:main"
 include = ["ligandseek*"]
 
 [tool.setuptools.data-files]
-"share/doc/ligandseek" = ["README.md", "MODELS.md", "SELECTION.md"]
+"share/doc/ligandseek" = ["README.md", "MODELS.md"]
 "share/doc/ligandseek/ligandseek/find" = ["ligandseek/find/README.md"]
 "share/doc/ligandseek/ligandseek/match" = ["ligandseek/match/README.md"]
 "share/doc/ligandseek/ligandseek/build" = ["ligandseek/build/README.md"]
