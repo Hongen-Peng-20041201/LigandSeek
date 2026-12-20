@@ -61,6 +61,8 @@ To regenerate the predictions, run the following command in `Big_Instance/9pxm/`
 bash run.hsh
 ```
 
+To limit the example to 8 logical CPUs, use `LIGANDSEEK_CPU=8 bash run.hsh`. For a direct command, add `--cpu 8`. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits) for cluster settings.
+
 You can [visualize the supplied predictions in ChimeraX](visualization/README.md) at any stage and save a portable session with embedded maps. For the other examples in `Big_Instance/`, replace `9pxm` with `5jul`, `9k5e`, or `9bjj` in the commands above. The original 9K5E map is available separately as `9k5e-map.tar.gz`. You can run and visualize 9K5E without it. For directory details and rerun notes across all four examples, see the [examples guide](Big_Instance/README.md).
 
 ## Use your own map

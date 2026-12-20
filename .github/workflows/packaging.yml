@@ -28,3 +28,6 @@ jobs:
             ligandseek "$cmd" --help
           done
           python -m ligandseek_prepare --help
+      - name: Check CPU limits and Linux child process affinity
+        working-directory: ${{ runner.temp }}
+        run: python "$GITHUB_WORKSPACE/tests/test_cpu.py" -v

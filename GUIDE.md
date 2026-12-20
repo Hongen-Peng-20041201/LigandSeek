@@ -69,6 +69,8 @@ Move into your task directory first:
 cd My_tasks/task_1
 ```
 
+On a shared machine, add `--cpu 8` to each command to use up to 8 logical CPUs. For example, run `ligandseek run raw/raw.json --k 11 --output . --cpu 8`. You can also set `export LIGANDSEEK_CPU=8` once for the shell and later run `unset LIGANDSEEK_CPU`. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits).
+
 ### One line running (but not recommended)
 
 To run **preparation and end-to-end inference in a single command**, use `ligandseek run`:

@@ -24,26 +24,61 @@ conda_prefix() {
     cp "$lock" "$target/.ligandseek-conda.txt"
 }
 
+# 显式指定的解释器或已有安装检查失败时，保留原环境并报告真正的导入错误。
+check_python() {
+    local python=$1 role=$2 probe=$3
+    "$python" -c "$probe" >&2 || {
+        progress "Python check failed for $role: $python"
+        progress "Check the error above and run PYTHONNOUSERSITE=1 PYTHONPATH= \"$python\" -m pip check."
+        progress "Restore the required dependencies or supply a compatible interpreter. See install/README.md."
+        return 1
+    }
+}
+
+# 首次安装可能在创建解释器后、安装 pip 依赖前中断。仅允许识别出的未完成环境继续原安装流程。
+unfinished_environment() {
+    local role=$1 target="$prefix/envs/$1"
+    [[ ! -e "$prefix/environment.sh" && ! -L "$prefix/environment.sh" &&
+       $(realpath "$target") == "$(realpath "$prefix")/envs/$role" ]] || return 1
+    if [[ "$role" == smi ]]; then
+        [[ -f "$target/pyvenv.cfg" ]] && grep -qi '^include-system-site-packages = true' "$target/pyvenv.cfg"
+    else
+        [[ -f "$target/conda-meta/history" && $(realpath "$target/bin/python") == "$(realpath "$target")/bin/"* ]] &&
+            cmp -s "$root/install/locks/$role.txt" "$target/.ligandseek-conda.txt"
+    fi
+}
+
 # 显式路径优先, 其次检查本安装目录或 PATH 中的 Python. 工具包名和版本来自上线时使用的运行环境.
 choose_python() {
     local supplied=$1 role=$2 probe=$3 candidate
     progress "Checking Python for $role"
     if [[ -n "$supplied" ]]; then
         progress "Checking supplied interpreter $supplied"
-        "$supplied" -c "$probe" >&2 || return 1
+        check_python "$supplied" "$role" "$probe" || return 1
         realpath -s "$(command -v "$supplied")"
         return
     fi
-    for candidate in "$prefix/envs/$role/bin/python" "$(command -v python3 || true)"; do
+    candidate="$prefix/envs/$role/bin/python"
+    if [[ -x "$candidate" ]] && ! unfinished_environment "$role"; then
+        check_python "$candidate" "$role" "$probe" || return 1
+        progress "Reusing $candidate for $role"
+        printf '%s\n' "$candidate"
+        return
+    fi
+    for candidate in "$candidate" "$(command -v python3 || true)"; do
         if [[ -x "$candidate" ]] && "$candidate" -c "$probe" >/dev/null 2>&1; then
             progress "Reusing $candidate for $role"
             printf '%s\n' "$candidate"
             return
         fi
     done
+    if [[ -e "$prefix/envs/$role" || -L "$prefix/envs/$role" ]] && ! unfinished_environment "$role"; then
+        progress "Cannot verify the existing $role environment. Check $prefix/envs/$role/bin/python or use another --prefix."
+        return 1
+    fi
 }
-find_probe='import torch, torchvision, flash_attn, torch_cluster, torch_scatter, lightning, timm, addict, einops, mrcfile; assert torch.__version__=="2.4.1+cu121" and flash_attn.__version__=="2.8.3"'
-chem_probe='import gemmi, scipy, numpy, mrcfile, pdbeccdutils, requests; from rdkit import rdBase; assert rdBase.rdkitVersion=="2026.03.3" and gemmi.__version__=="0.7.5"'
+find_probe='import torch, torchvision, flash_attn, torch_cluster, torch_scatter, lightning, timm, addict, einops, mrcfile, pandas, omegaconf; assert torch.__version__=="2.4.1+cu121" and flash_attn.__version__=="2.8.3"'
+chem_probe='import gemmi, scipy, numpy, mrcfile, pandas, requests; from pdbeccdutils.core import ccd_reader; from rdkit import rdBase; assert rdBase.rdkitVersion=="2026.03.3" and gemmi.__version__=="0.7.5"'
 build_probe='import torch, torch_cluster, torch_scatter, torch_sparse, torch_geometric, lmdb, PeptideBuilder, easydict, pytorch_lightning, pandas; from rdkit import rdBase; assert torch.__version__=="2.6.0+cu124" and rdBase.rdkitVersion=="2023.09.3"'
 smi_probe='import torch, transformers, fast_transformers, pandas, regex; from fast_transformers.attention import AttentionLayer; from rdkit import rdBase; assert torch.__version__=="2.4.1+cu121" and transformers.__version__=="4.57.6" and rdBase.rdkitVersion=="2026.03.3"'
 find_python=$(choose_python "$find_python" find "$find_probe")
@@ -59,14 +94,14 @@ if [[ -z "$find_python" ]]; then
     "$find_python" -m pip install --only-binary=:all: --no-index --no-deps -f 'https://data.pyg.org/whl/torch-2.4.0+cu121.html' torch-scatter==2.1.2+pt24cu121 torch-cluster==1.6.3+pt24cu121
     "$find_python" -m pip install lightning==2.2.5 pytorch-lightning==2.2.5 torchmetrics==1.3.2 timm==0.9.16 addict==2.4.0 einops==0.8.2
     "$find_python" -m pip install --no-deps "$prefix"/native/flash_attn-2.8.3-*.whl
-    "$find_python" -c "$find_probe"
+    check_python "$find_python" find "$find_probe"
 fi
 if [[ -z "$chem_python" ]]; then
     progress "Installing chemistry dependencies"
     conda_prefix chemistry
     chem_python="$prefix/envs/chemistry/bin/python"
     "$chem_python" -m pip install mrcfile==1.5.4
-    "$chem_python" -c "$chem_probe"
+    check_python "$chem_python" chemistry "$chem_probe"
 fi
 if [[ -z "$build_python" ]]; then
     progress "Installing Build dependencies"
@@ -75,7 +110,7 @@ if [[ -z "$build_python" ]]; then
     "$build_python" -m pip install --index-url https://download.pytorch.org/whl/cu124 torch==2.6.0
     "$build_python" -m pip install --only-binary=:all: --no-index --no-deps -f 'https://data.pyg.org/whl/torch-2.6.0+cu124.html' torch-scatter==2.1.2+pt26cu124 torch-cluster==1.6.3+pt26cu124 torch-sparse==0.6.18+pt26cu124
     "$build_python" -m pip install torch-geometric==2.6.1 lmdb==1.7.5 PeptideBuilder==1.1.0 einops==0.8.1 pytorch-lightning==2.6.0 torchmetrics==1.9.0
-    "$build_python" -c "$build_probe"
+    check_python "$build_python" build "$build_probe"
 fi
 if [[ -z "$smi_python" ]]; then
     progress "Installing SMI-TED dependencies"
@@ -90,5 +125,5 @@ if [[ -z "$smi_python" ]]; then
     for pkg in "$chem_site/rdkit" "$chem_site"/rdkit-*.dist-info; do
         [[ -e "$smi_site/${pkg##*/}" ]] || ln -s "$pkg" "$smi_site/"
     done
-    "$smi_python" -c "$smi_probe"
+    check_python "$smi_python" smi "$smi_probe"
 fi

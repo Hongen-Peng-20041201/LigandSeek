@@ -33,6 +33,9 @@ while (($#)); do
     esac
     shift 2
 done
+# 与 environment.sh 的运行条件一致，避免把用户目录或其他环境中的包当作已安装依赖。
+export PYTHONNOUSERSITE=1
+unset PYTHONPATH
 mkdir -p "$prefix"
 prefix=$(cd "$prefix" && pwd)
 printf 'Installing LigandSeek in %s\n' "$prefix" >&2

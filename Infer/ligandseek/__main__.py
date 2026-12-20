@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
+from .cpu import limit_cpus
 from .pipeline import run_sample
 
 
@@ -18,6 +19,7 @@ def main(argv: list[str] | None = None) -> None:
     for name, help_text in (("run", "从原始输入准备并推理"), ("prepare", "从原始输入生成 sample.json"), ("infer", "从实验输入运行"), ("plan", "按已有候选制定对接计划"), ("build", "按已有候选生成构象")):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("sample", type=Path, help="本样本的输入说明 JSON")
+        command.add_argument("--cpu", metavar="N", help="最多使用 N 个逻辑 CPU，优先于 LIGANDSEEK_CPU")
         command.add_argument("--output", type=Path, required=True, help="本次运行的新目录")
         command.add_argument("--models", type=Path, default=os.getenv("LIGANDSEEK_MODELS"), required=name != "plan" and not os.getenv("LIGANDSEEK_MODELS"), help="模型资产目录, 可由安装环境 LIGANDSEEK_MODELS 指定")
         if name == "prepare":
@@ -35,6 +37,10 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument("--decisions", type=Path, help="按 blob 指定操作、用于对接的 SMILES 或单请求种子")
         command.add_argument("--reference", type=Path, help="窄范围可用的实例归属与资格 JSON")
     args = parser.parse_args(argv)
+    try:
+        limit_cpus(vars(args).pop("cpu"))
+    except (ValueError, OSError) as error:
+        parser.error(f"Cannot set CPU limit. {error}")
     if args.command in ("run", "prepare"):
         from ligandseek_prepare import prepare_sample
 

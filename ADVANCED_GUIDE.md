@@ -188,6 +188,7 @@ To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find
 | Option | Commands | Default / behavior |
 | --- | --- | --- |
 | `sample` | All | Required positional argument: `raw.json` for `prepare`/`run`, or prepared `sample.json` for `infer`/`plan`/`build`. Relative paths inside the JSON are resolved relative to that JSON file. |
+| `--cpu N` | All | Limit execution to N logical CPUs. Overrides `LIGANDSEEK_CPU`. See [CPU limits](#cpu-limits). |
 | `--output` | All | Required output directory (resolved relative to the current working directory). For `prepare`, the directory must not exist. For `run`, `<output>/prepared/` must not exist. For `infer`, `plan`, and `build`, if `<output>/run.json` already exists, the entire `<output>` directory is deleted and recreated. |
 | `--models` | All | Path to the shared model assets directory. Defaults to `LIGANDSEEK_MODELS` from `environment.sh`. Optional for `plan`; when supplied to `plan`, unlabeled candidate SMILES are classified so `wide` filtering can identify small molecules. |
 | `--candidates` | `plan`, `build` | Required path to `find.json` or `match.json` from the same sample. Stored scores are read using that file's `identity_smiles` and mapped onto the current sample's canonical identity order. |
@@ -200,6 +201,12 @@ To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find
 | `--find-seed` | `infer`, `run` | Integer RNG seed for Find (default: `0`). |
 | `--match-seed` | `infer`, `run` | Integer RNG seed for Match (default: `0`). |
 | `--build-seed` | `infer`, `run`, `plan`, `build` | Base integer RNG seed for Build (default: `0`). Per-region seeds default to `(build_seed + blob_id) mod 2^32`; a `seed` in `decisions.json` takes precedence. |
+
+### CPU limits
+
+Use `--cpu 8` on any LigandSeek subcommand, or set `LIGANDSEEK_CPU=8` for a script such as `LIGANDSEEK_CPU=8 bash run.hsh`. If neither is set, LigandSeek leaves CPU affinity and thread settings unchanged.
+
+Choose a positive integer within both the current Linux affinity mask (`taskset -pc $$`) and `SLURM_CPUS_PER_TASK` when set to a positive integer. LigandSeek selects the lowest allowed CPU IDs and prints them before starting. Invalid requests and binding failures stop the command before it changes any output. Request CPUs from your scheduler separately.
 
 ### Python entry points
 
