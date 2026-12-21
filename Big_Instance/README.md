@@ -4,42 +4,38 @@
 
 ## Available examples
 
-All archives are hosted on the [v1.0.0 release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). Each archive extracts into its corresponding `Big_Instance/<id>/` directory:
+All archives are hosted on the [v1.1.0 release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.1.0). Extract each archive inside its corresponding `Big_Instance/<id>/` directory.
 
 | Directory | Archive | Notes |
 | --- | --- | --- |
-| `Big_Instance/9pxm/` | `9pxm.tar.gz` | Recommended starting example; `--k 12`. |
+| `Big_Instance/9pxm/` | `9pxm.tar.gz` | Recommended starting example with `--k 12`. |
 | `Big_Instance/5jul/` | `5jul.tar.gz` | `--k 16`. |
-| `Big_Instance/9k5e/` | `9k5e.tar.gz` | `--k 12`. Original experimental map is hosted separately as `9k5e-map.tar.gz` due to GitHub release upload size limits; you can run and visualize 9K5E without downloading it. |
+| `Big_Instance/9k5e/` | `9k5e.tar.gz` | `--k 12`. Original experimental map is hosted separately as `9k5e-map.tar.gz` due to GitHub release upload size limits. You can run and visualize 9K5E without downloading it. |
 | `Big_Instance/9bjj/` | `9bjj.tar.gz` | `--k 11`, `--build-seed 43200000` (with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`). |
 
 These large examples are sized for an 80 GB NVIDIA GPU (Ampere, Ada, or Hopper).
 
 ## Example directory structure
 
-Each extracted example includes **already-prepared** inputs (`input/`), optional reference structures for visualization (`reference/`), precomputed predictions (`output/`), and a reproduction script (`run.hsh`). For example, after extracting `9bjj.tar.gz` in `Big_Instance/9bjj/`:
+Each example uses the same directories as a [new task](../GUIDE.md). The repository supplies `run.hsh`. The release archive supplies the data.
 
 ```text
 Big_Instance/9bjj/
-├── input/                  # Prepared inputs for prediction
-│   ├── sample.json         # Input manifest pointing to files below
-│   ├── emd_44634.map.gz    # Experimental density map
-│   ├── *.cif               # Prepared receptor structure
-│   ├── sim.npy, sim.npz    # Simulated receptor density on the same grid
-│   └── embeddings/         # Precomputed SMI-TED ligand embeddings
-├── reference/              # Deposited structure for visualization comparison
-│   └── reference.cif
-├── output/                 # Precomputed predictions (run.json, find/match/plan/build.json, build/)
-└── run.hsh                 # Script to reproduce the predictions
+├── raw/                  # raw.json, experimental map and protein FASTA
+├── prepared/             # sample.json and the prepared inputs used for inference
+├── predictions/          # Supplied results, replaced on rerun
+├── reference/            # Deposited structure for comparison
+└── run.hsh
 ```
 
-You can [visualize the supplied predictions](../visualization/README.md) immediately from the repository root (for example `bash visualization/visualize.sh Big_Instance/9bjj`).
+Keep `raw/` with `prepared/`. In 9BJJ, `prepared/sample.json` reads the map directly from `raw/`. Its `raw.json` was reconstructed from the historical inputs. The archived run started from `sample.json` and has no recorded `prepare.json`.
 
-> **Layout note:** Pre-packaged examples use `input/` + `output/`, whereas new tasks created with `ligandseek prepare` / `ligandseek run` use `prepared/` + `predictions/` (see [GUIDE.md](../GUIDE.md)). `visualization/visualize.sh` supports both paired layouts.
+For 9K5E, extract `9k5e-map.tar.gz` in `Big_Instance/9k5e/` only if you need the original map for preparation. The main archive contains everything needed for inference and visualization.
 
-## Rerunning examples and notes
+## Rerunning an example
 
-- **Choose `--output` carefully.** If the directory specified by `--output` contains a `run.json` file, LigandSeek deletes and recreates that entire directory before running. Keep `input/`, `reference/`, and other important files outside it.
-- **Preserving supplied predictions.** Running `bash run.hsh` replaces `output/`. To keep the precomputed predictions intact, edit `--output` in `run.hsh` to a new directory name (or rename `output/` first) before rerunning. Note that `visualization/visualize.sh` expects the active prediction directory to be named `output/` when paired with `input/`.
-- **Re-exporting visualizations.** If you visualize an example before and after rerunning `run.hsh`, remove or move the earlier `visualization/` directory and `visualization.cxs` file before running `visualization/visualize.sh` again.
-- **9K5E original density map.** Because of GitHub release file size limits, the original experimental map for 9K5E is provided separately as `9k5e-map.tar.gz` on the [v1.0.0 release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0). You can run and visualize 9K5E without downloading it.
+Run `bash run.hsh` from the example directory with the LigandSeek environment loaded. This uses the supplied `prepared/sample.json` and **replaces `predictions/`**. Move `predictions/` aside first if you want to keep the supplied results. Never put personal files in the prediction directory.
+
+The scripts rerun the full inference pipeline. For 5JUL, 9K5E and 9PXM, the archived `run.json` records the final Build step from saved Match results. For 9BJJ, `run.json` lists `k` as `null`, while `plan.json` records `k = 11` and 11 docking requests. The 9BJJ script keeps `--k 11` to match that plan.
+
+To [visualize the current predictions](../visualization/README.md), run `bash visualization/visualize.sh Big_Instance/9bjj` from the repository root, replacing `9bjj` with your example ID. Move any previous `visualization/` folder aside before exporting again.

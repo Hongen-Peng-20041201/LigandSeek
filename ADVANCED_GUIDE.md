@@ -16,23 +16,22 @@ All examples below assume you already prepared `My_tasks/task_1/prepared/sample.
 
 ## Directory convention for staged runs
 
-Keep your task directory clean with the same core folders from [GUIDE.md](GUIDE.md) (`raw/`, `reference/`, `prepared/`, `predictions/`), plus at most **one** archived folder (`saved/`) when splitting Find/Match and Build into separate steps:
+Choose **one workflow** below and start its commands from the repository root. If you switch workflows, move previous `predictions/`, `saved/` and `visualization/` directories aside first, while you can reuse `prepared/`.
 
 ```text
 My_tasks/task_1/
-├── raw/              # Original inputs (never modified)
-├── reference/        # (optional) Deposited structure for visualization
-├── prepared/         # Output of `ligandseek prepare` (contains sample.json)
-├── predictions/      # Active prediction directory used by `visualize.sh`
-├── saved/            # (staged runs only) Archived Find or Find+Match output for `build` to read
-└── decisions.json    # (optional) User-written manual overrides (keep outside `predictions/`)
+├── raw/              # Original inputs
+├── reference/        # Optional comparison structure
+├── prepared/         # Prepared sample
+├── predictions/      # Current results read by visualize.sh
+├── saved/            # Find or Find + Match results kept for staged Build
+├── visualization/    # Portable folder created by visualize.sh
+└── decisions.json    # Optional manual overrides
 ```
 
-Three rules to keep in mind:
-
-- **Keep `prepared/` + `predictions/` for visualization.** `visualization/visualize.sh` expects `prepared/` + `predictions/` (or `input/` + `output/` in `Big_Instance/`); using other names for the active prediction folder may cause visualization to fail. Before running `visualize.sh` again on the same task directory, delete or move the previous `visualization/` folder and `visualization.cxs` file.
-- **Keep `saved/` clean between workflows.** If `saved/` already exists from a previous run, move or remove it before running `mv predictions saved` (otherwise `mv` places `predictions/` inside `saved/`).
-- **Place `decisions.json` at `My_tasks/task_1/decisions.json` (never inside `predictions/`).** Whenever `--output` already contains a `run.json`, LigandSeek deletes and recreates that directory before running.
+- Keep `decisions.json` outside `predictions/`. When `--output` already contains `run.json`, LigandSeek replaces that directory.
+- Start with no `saved/` directory so `mv predictions saved` renames the directory. Keep `saved/` intact whenever you repeat just the Build step.
+- Each export creates a new `visualization/`. Copy the entire folder to your computer and open `visualization/open.py` in a fresh ChimeraX window using **File → Open**. The commands below move the previous folder into a separate `review.*` directory before re-exporting.
 
 ---
 
@@ -49,7 +48,7 @@ bash ../../visualization/visualize.sh .
 ```
 
 - Inspect `predictions/find.json` for region IDs (`blob_id`), centers (`center_xyz_A`), and scores.
-- Open `My_tasks/task_1/visualization.cxs` in ChimeraX and expand **Find blobs** in the **Models** panel (`Find blobs` are hidden by default when opened).
+- Open `visualization/open.py` and turn on **Find blobs** in the **Models** panel. The surfaces are hidden initially.
 
 ---
 
@@ -67,7 +66,7 @@ ligandseek infer prepared/sample.json --until find --output predictions
 bash ../../visualization/visualize.sh .
 ```
 
-Open `My_tasks/task_1/visualization.cxs` in ChimeraX, expand **Find blobs**, and note the `Blob <id>` numbers you want to dock.
+Open `visualization/open.py`, turn on **Find blobs**, and note the `Blob <id>` numbers you want to dock.
 
 ### Step 2: Create `My_tasks/task_1/decisions.json`
 
@@ -78,13 +77,13 @@ Save the file at **`My_tasks/task_1/decisions.json`** (directly in the task dire
   {
     "blob_id": 0,
     "action": "dock",
-    "smiles": "Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O",
+    "smiles": "[H]OC1([H])C([H])(n2c([H])nc3c(N([H])[H])nc([H])nc32)OC([H])(C([H])([H])OP(=O)(O[H])OP(=O)(O[H])OP(=O)(O[H])O[H])C1([H])O[H]",
     "seed": 0
   },
   {
     "blob_id": 8,
     "action": "dock",
-    "smiles": "COCCN1c2ccc(cc2Sc3ccccc3C1=O)NC(=O)c4ccoc4",
+    "smiles": "[H]c1oc([H])c(C(=O)N([H])c2c([H])c([H])c3c(c2[H])Sc2c([H])c([H])c([H])c([H])c2C(=O)N3C([H])([H])C([H])([H])OC([H])([H])[H])c1[H]",
     "seed": 8
   }
 ]
@@ -92,13 +91,13 @@ Save the file at **`My_tasks/task_1/decisions.json`** (directly in the task dire
 
 ### Step 3: Run Build and visualize both blobs and poses
 
-Move the Find output to `saved/`, run `build` into `predictions/`, copy `saved/find` and `saved/find.json` into `predictions/` so ChimeraX displays **both Find blobs and docked poses**, clear the previous visualization, and re-export:
+Keep the Find output in `saved/`, then run Build. Copy its original Find regions back into `predictions/` so the new export includes both blobs and poses.
 
 ```bash
 mv predictions saved
 ligandseek build prepared/sample.json --candidates saved/find.json --decisions decisions.json --output predictions
 cp -r saved/find saved/find.json predictions/
-rm -rf visualization visualization.cxs
+if [ -d visualization ]; then review=$(mktemp -d ./review.XXXXXXXX) && mv visualization "$review/"; fi
 bash ../../visualization/visualize.sh .
 ```
 
@@ -118,11 +117,11 @@ ligandseek infer prepared/sample.json --until match --output predictions
 bash ../../visualization/visualize.sh .
 ```
 
-Open `My_tasks/task_1/visualization.cxs` in ChimeraX and expand **Find blobs** to inspect each `Blob <id>` in 3D. Check `predictions/match.json` to see each region's `foreground_probability`, `identity_scores`, and `predicted_smiles`.
+Open `visualization/open.py` and enable **Find blobs** and **Ligand identities → Match labels** to see each assignment in 3D. Compare the short IDs with the input SMILES in the **Ligand identities** window. Check `predictions/match.json` to see each region's `foreground_probability`, `identity_scores`, and `predicted_smiles`.
 
 ### Step 2: Review the automatic plan and optionally write `decisions.json`
 
-Run `plan` (fast, CPU-only) to inspect the mechanical docking plan before spending GPU time on Build:
+Run `plan` (fast, CPU-only) to inspect the proposed docking requests before running Build.
 
 ```bash
 ligandseek plan prepared/sample.json --candidates predictions/match.json --k 11 --output plan
@@ -137,7 +136,7 @@ If you want to override specific regions, create **`My_tasks/task_1/decisions.js
   {
     "blob_id": 8,
     "action": "dock",
-    "smiles": "COCCN1c2ccc(cc2Sc3ccccc3C1=O)NC(=O)c4ccoc4",
+    "smiles": "[H]c1oc([H])c(C(=O)N([H])c2c([H])c([H])c3c(c2[H])Sc2c([H])c([H])c([H])c([H])c2C(=O)N3C([H])([H])C([H])([H])OC([H])([H])[H])c1[H]",
     "seed": 123
   },
   {
@@ -165,17 +164,15 @@ You can preview the overridden plan in place:
 ligandseek plan prepared/sample.json --candidates predictions/match.json --decisions decisions.json --k 11 --output plan
 ```
 
-After reviewing `plan/plan.json`, you can remove the `plan/` directory if you no longer need it (`rm -rf plan`).
-
 ### Step 3: Run Build and visualize both blobs and poses
 
-Move the Match output to `saved/`, run `build` into `predictions/` (omit `--decisions decisions.json` if you did not create one), restore `find` and `find.json` into `predictions/` so the final ChimeraX session includes both Find blobs and predicted poses, clear the old visualization, and re-export:
+Keep the Find and Match output in `saved/` and restore the original Find regions after docking. Omit `--decisions decisions.json` if you did not create that file. The visualization reads the original Match assignments recorded in the Build plan and distinguishes them from any manual substitutions.
 
 ```bash
 mv predictions saved
 ligandseek build prepared/sample.json --candidates saved/match.json --decisions decisions.json --k 11 --output predictions
 cp -r saved/find saved/find.json predictions/
-rm -rf visualization visualization.cxs
+if [ -d visualization ]; then review=$(mktemp -d ./review.XXXXXXXX) && mv visualization "$review/"; fi
 bash ../../visualization/visualize.sh .
 ```
 
@@ -189,7 +186,7 @@ To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find
 | --- | --- | --- |
 | `sample` | All | Required positional argument: `raw.json` for `prepare`/`run`, or prepared `sample.json` for `infer`/`plan`/`build`. Relative paths inside the JSON are resolved relative to that JSON file. |
 | `--cpu N` | All | Limit execution to N logical CPUs. Overrides `LIGANDSEEK_CPU`. See [CPU limits](#cpu-limits). |
-| `--quiet` | All | Hide [progress updates](#progress-updates). Also available as `LIGANDSEEK_QUIET=1`. |
+| `--quiet` | All | Hide progress updates. Also available as `LIGANDSEEK_QUIET=1`. |
 | `--output` | All | Required output directory (resolved relative to the current working directory). For `prepare`, the directory must not exist. For `run`, `<output>/prepared/` must not exist. For `infer`, `plan`, and `build`, if `<output>/run.json` already exists, the entire `<output>` directory is deleted and recreated. |
 | `--models` | All | Path to the shared model assets directory. Defaults to `LIGANDSEEK_MODELS` from `environment.sh`. Optional for `plan`; when supplied to `plan`, unlabeled candidate SMILES are classified so `wide` filtering can identify small molecules. |
 | `--candidates` | `plan`, `build` | Required path to `find.json` or `match.json` from the same sample. Stored scores are read using that file's `identity_smiles` and mapped onto the current sample's canonical identity order. |
@@ -223,4 +220,4 @@ The CLI delegates to two Python functions using snake_case equivalents of the CL
 - [Infer/MODELS.md](Infer/MODELS.md) — Layout of the shared `--models` asset directory.
 - [Prepare/INPUTS.md](Prepare/INPUTS.md) — Prepared directory files and density grid coordinate convention.
 - [Big_Instance/README.md](Big_Instance/README.md) — Pre-packaged benchmark examples and rerun notes.
-- [visualization/README.md](visualization/README.md) — ChimeraX session export and viewer controls.
+- [visualization/README.md](visualization/README.md) — Portable folder export, ligand identities and viewer controls.

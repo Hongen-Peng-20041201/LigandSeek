@@ -1,89 +1,77 @@
 # LigandSeek user guide
 
-This guide walks through a complete LigandSeek run on your own cryo-EM map using **9BJJ** (EMDB entry [EMD-44634](https://www.ebi.ac.uk/emdb/EMD-44634), NVL bound to ATP and the inhibitor MM017) as a concrete example: organizing raw inputs, preparing the sample (including CryoAtom2 receptor reconstruction and SMI-TED ligand embeddings), running end-to-end prediction, inspecting outputs, and optional visualization.
+This guide uses **9BJJ** ([EMD-44634](https://www.ebi.ac.uk/emdb/EMD-44634)) to show how to start from a cryo-EM map and candidate SMILES. For the prepared example and its original predictions, see [Big_Instance](Big_Instance/README.md).
 
 Before starting, [install and load LigandSeek](README.md#install) (`source "$HOME/.local/ligandseek/environment.sh"`). On a cluster, run `prepare`, `infer`, and `run` on a GPU compute node.
 
 ## Arrange your input
 
-Create a task directory anywhere writable (for example `My_tasks/task_1/` under the LigandSeek repository root) with the following layout:
+Start with a new task directory under the LigandSeek repository root. Add the following files by hand. LigandSeek creates `prepared/` and `predictions/` later.
 
 ```text
-.../My_tasks/task_1/
-├── raw/                     # Raw inputs you download and configure
-│   ├── raw.json             # Input manifest (see below)
-│   ├── emd_44634.map.gz     # Experimental cryo-EM density map
-│   ├── protein.fasta        # (optional) Protein sequence(s) for CryoAtom2
-│   ├── dna.fasta            # (optional) DNA sequence(s) for CryoAtom2
-│   ├── rna.fasta            # (optional) RNA sequence(s) for CryoAtom2
-│   └── receptor.cif         # (optional) Existing aligned receptor; mutually exclusive with CryoAtom2 (not used here)
-├── reference/               # (optional) Deposited structure for visualization comparison only
-│   └── reference.cif
-├── prepared/                # Created by `ligandseek prepare` (contains sample.json)
-└── predictions/             # Created by `ligandseek infer` (contains run.json and stage outputs)
+My_tasks/task_1/
+├── raw/
+│   ├── raw.json
+│   ├── emd_44634.map.gz
+│   └── protein.fasta
+└── reference/                # Optional, for visualization only
+    └── reference.cif
 ```
-
-`...` denotes the LigandSeek repository root, and `.../My_tasks/task_1` can be replaced with any working directory path. Keep the output directory names `prepared/` and `predictions/` if you plan to use the visualization script later; using other names may cause visualization to fail.
 
 ### Download the 9BJJ example files
 
-Download the files below manually and place them into `raw/` (and optionally `reference/`):
+For the exact archived inputs, download [9bjj.tar.gz](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.1.0/9bjj.tar.gz) and copy only `raw/` and optionally `reference/` into the new task directory. The archive already contains the manifest shown below.
 
-- **Experimental density map (`raw/emd_44634.map.gz`)**: download [emd_44634.map.gz](https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-44634/map/emd_44634.map.gz) from [EMDB entry EMD-44634](https://www.ebi.ac.uk/emdb/EMD-44634).
-- **Protein sequence (`raw/protein.fasta`)**: download the [9BJJ FASTA](https://www.rcsb.org/fasta/entry/9BJJ) from [RCSB PDB entry 9BJJ](https://www.rcsb.org/structure/9BJJ) and save it as `raw/protein.fasta`. 9BJJ contains no nucleic acids, so `dna.fasta` and `rna.fasta` are omitted.
-- **Optional reference structure (`reference/reference.cif`)**: download [9BJJ.cif](https://files.rcsb.org/download/9BJJ.cif) from [RCSB PDB entry 9BJJ](https://www.rcsb.org/structure/9BJJ) and save it as `reference/reference.cif`. The reference structure is used only for optional ChimeraX visualization and never during inference.
+You can also download the files individually and save them under the following names.
+
+| Download | Save as |
+| --- | --- |
+| [Experimental map from EMDB](https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-44634/map/emd_44634.map.gz) | `raw/emd_44634.map.gz` |
+| [Protein sequences from RCSB PDB](https://www.rcsb.org/fasta/entry/9BJJ) | `raw/protein.fasta` |
+| [Optional reference structure from RCSB PDB](https://files.rcsb.org/download/9BJJ.cif) | `reference/reference.cif` |
+
+The RCSB FASTA download can differ from the archived file in header text and sequence order.
 
 ### Write `raw/raw.json`
 
-Save the following manifest as `raw/raw.json` (for your own map, adjust `sample_id`, file names, `resolution`, and `smiles`):
+If you downloaded the files individually, save this manifest as `raw/raw.json`.
 
 ```json
 {
   "sample_id": "9bjj",
   "experimental_map": "emd_44634.map.gz",
   "protein_fasta": "protein.fasta",
+  "map_convention": "adaligand",
   "resolution": 3.06,
   "smiles": [
-    "Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O",
-    "COCCN1c2ccc(cc2Sc3ccccc3C1=O)NC(=O)c4ccoc4",
+    "[H]OC1([H])C([H])(n2c([H])nc3c(N([H])[H])nc([H])nc32)OC([H])(C([H])([H])OP(=O)(O[H])OP(=O)(O[H])OP(=O)(O[H])O[H])C1([H])O[H]",
+    "[H]c1oc([H])c(C(=O)N([H])c2c([H])c([H])c3c(c2[H])Sc2c([H])c([H])c([H])c([H])c2C(=O)N3C([H])([H])C([H])([H])OC([H])([H])[H])c1[H]",
     "[Mg+2]"
   ]
 }
 ```
 
-The three `smiles` entries are 9BJJ's candidate ligands: **ATP**, **A1AP0** (inhibitor MM017), and **Mg²⁺** (`[Mg+2]`). Under the default `--scope wide` setting, Match scores all candidates while Build docks small molecules and skips ions such as `[Mg+2]`.
+The candidate order is **ATP**, **A1AP0** (inhibitor MM017) and **Mg²⁺**. The default `wide` scope scores all three and excludes ions from automatic docking.
 
-Paths inside `raw.json` are resolved relative to `raw.json`. Choose one of three receptor modes:
+This manifest was reconstructed from the original 9BJJ inputs. Keep `"map_convention": "adaligand"` and the 3.06 Å resolution for this example. For your own data, change the sample ID, file names, resolution and SMILES. Omit `map_convention` for the default `mrc` convention.
 
-- **CryoAtom2 with sequences (used above)**: omit `receptor_cif` and supply any of `protein_fasta`, `rna_fasta`, or `dna_fasta`.
-- **CryoAtom2 sequence-free**: omit `receptor_cif` and all `*_fasta` fields.
-- **Existing receptor**: supply `"receptor_cif": "receptor.cif"` aligned to the experimental map (takes precedence over FASTA files). 
+Paths in `raw.json` are relative to that file. Choose one receptor mode.
 
-Set `"receptor_source": "ca2"` if the structure was previously built by CryoAtom2; otherwise omit it to use the default `"deposited"`. `resolution` (in Å) is used to simulate receptor density on the experimental grid. If omitted, LigandSeek checks optional metadata or MRC header labels and defaults to `3.0`.
+- **CryoAtom2 with sequences** (used above). Supply any of `protein_fasta`, `rna_fasta` or `dna_fasta`.
+- **CryoAtom2 without sequences**. Omit all `*_fasta` fields and `receptor_cif`.
+- **Existing receptor**. Supply `"receptor_cif": "receptor.cif"` aligned to the map. This takes precedence over any FASTA files. Set `"receptor_source": "ca2"` if CryoAtom2 built it. Otherwise the default is `"deposited"`.
+
+The `resolution` value in Å is used to simulate receptor density. If omitted, LigandSeek checks metadata or MRC header labels and falls back to 3.0 Å.
 
 ## Run LigandSeek end-to-end
 
-Move into your task directory first:
+From the repository root, enter your task directory. Choose either the two steps below or the [single command](#one-command-alternative).
 
 ```bash
 cd My_tasks/task_1
 ```
 
-On a shared machine, add `--cpu 8` to each command to use up to 8 logical CPUs. For example, run `ligandseek run raw/raw.json --k 11 --output . --cpu 8`. You can also set `export LIGANDSEEK_CPU=8` once for the shell and later run `unset LIGANDSEEK_CPU`. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits).
-
-### One line running (but not recommended)
-
-To run **preparation and end-to-end inference in a single command**, use `ligandseek run`:
-
-```bash
-ligandseek run raw/raw.json --k 11 --output .
-```
-
-This single command writes `prepared/` and `predictions/` inside the target directory (`.`) and is **equivalent to running the two commands below** 
-( `prepare`: ligandseek prepare raw/raw.json --output prepared, 
-  followed by `infer`: ligandseek infer prepared/sample.json --k 11 --output predictions).
-
-But running the two-lines version is recommended. Because you can reuse `prepared/sample.json` across multiple inference runs without repeating CryoAtom2 reconstruction and SMI-TED encoding.
+**Validation status.** The revised 9BJJ walkthrough still needs a full GPU run with the reconstructed manifest. The historical run started from prepared inputs. A fresh preparation may give different results.
 
 ### Prepare a new sample
 
@@ -91,14 +79,7 @@ But running the two-lines version is recommended. Because you can reuse `prepare
 ligandseek prepare raw/raw.json --output prepared
 ```
 
-`prepare` builds a self-contained, portable `prepared/` directory:
-
-- Reconstructs the receptor with CryoAtom2 (or copies your supplied `receptor_cif`) to `prepared/receptor.cif`.
-- Resamples the experimental density and simulates receptor density on the same canonical 1 Å grid (`exp.npy`, `sim.npy`, `exp.npz`, `sim.npz`).
-- Encodes each candidate SMILES with IBM SMI-TED (`smi_ted_289m/<sample_id>/candidate_<i>.npz`).
-- Writes `prepared/sample.json` (with paths relative to itself) and `prepared/prepare.json` (provenance).
-
-Common options: `<raw.json>` (required input manifest), `--output <dir>` (required; must not already exist), and `--models <dir>` (optional; defaults to `LIGANDSEEK_MODELS` set by `environment.sh`). See [Prepare/INPUTS.md](Prepare/INPUTS.md) for prepared file formats and [the advanced guide](ADVANCED_GUIDE.md) for all commands and parameters.
+The `prepared/` directory must not already exist. This step reconstructs the receptor with CryoAtom2 or copies the supplied receptor, aligns experimental and simulated density on a 1 Å grid, and encodes candidate SMILES with IBM SMI-TED. It writes `prepared/sample.json` for inference and `prepared/prepare.json` for provenance. See [prepared file formats](Prepare/INPUTS.md).
 
 ### Run end-to-end inference
 
@@ -106,11 +87,19 @@ Common options: `<raw.json>` (required input manifest), `--output <dir>` (requir
 ligandseek infer prepared/sample.json --k 11 --output predictions
 ```
 
-- `infer` runs the full three-stage pipeline on `prepared/sample.json` — **Find** (locate candidate ligand regions), **Match** (score candidate identities and foreground probability), **Plan** (select docking requests), and **Build** (generate ranked 3D poses) — and writes all outputs to `predictions/`.
+Find locates regions, Match scores candidate identities, and the docking plan selects up to 11 requests for Build to generate ranked poses. Reuse `prepared/sample.json` to repeat inference without repeating preparation.
 
-- Choose `--output` carefully. If the directory specified by `--output` already contains a `run.json` file, LigandSeek deletes and recreates that entire directory before running. Keep `raw/`, `reference/`, and `prepared/` outside `--output`.
+**Keep personal files outside `predictions/`.** If it already contains `run.json`, LigandSeek replaces the entire directory. To rerun the historical 9BJJ example with the original prepared inputs and Build seed `43200000`, use [its supplied script](Big_Instance/README.md#rerunning-an-example). The tutorial uses the default Build seed `0`.
 
-- Common inference options include `--k` (maximum number of docking requests), `--scope` (`wide`, `narrow`, or `all`), `--until` (`find`, `match`, or `build`), and `--find-seed` / `--match-seed` / `--build-seed`. See [the advanced guide](ADVANCED_GUIDE.md#cli-options-reference) for the full CLI reference.
+### One-command alternative
+
+In a fresh task directory with the same `raw/` files, use this command to run both steps with the same options. It creates `prepared/` and `predictions/` in the current directory.
+
+```bash
+ligandseek run raw/raw.json --k 11 --output .
+```
+
+On a shared machine, add `--cpu 8` to each command or set `export LIGANDSEEK_CPU=8` for your shell. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits).
 
 ## Inspect predictions
 
@@ -128,22 +117,14 @@ See [Infer/README.md](Infer/README.md) for detailed file and field contracts.
 
 ## Optional visualization
 
-From the LigandSeek repository root, export a portable ChimeraX session (with embedded maps) for your task directory:
+From `My_tasks/task_1/`, export a portable folder.
 
 ```bash
-bash visualization/visualize.sh My_tasks/task_1
+bash ../../visualization/visualize.sh .
 ```
 
-This creates `My_tasks/task_1/visualization.cxs` and `My_tasks/task_1/visualization/`. The script expects either `prepared/` + `predictions/` (as created above) or `input/` + `output/` (used by pre-packaged examples in `Big_Instance/`); using other directory names may cause visualization to fail. If you re-run visualization on the same directory, remove or move existing `visualization/` and `visualization.cxs` first.
-
-See [visualization/README.md](visualization/README.md) for ChimeraX installation, `--materials-only` export, and exploring the session.
+Copy the entire `visualization/` folder to your computer. In a fresh ChimeraX window, choose **File → Open** and select `visualization/open.py`. Move any previous `visualization/` folder aside before exporting again. See [visualization and ligand identities](visualization/README.md).
 
 ## Advanced usage modes
 
-Beyond the standard end-to-end mode, LigandSeek supports staged and human-in-the-loop workflows:
-
-- **Find-only**: detect candidate ligand-binding regions without identity matching or docking (`--until find`).
-- **Find + Build**: locate candidate regions with Find, inspect them in ChimeraX, and manually assign SMILES to chosen regions for docking.
-- **Semi-automated Find + Match → Review/Plan → Build**: stop after Match (`--until match`), inspect blobs in ChimeraX and preview the automatic docking plan with `plan`, optionally override ligand identities, skip regions, or fix seeds via `decisions.json`, and then run `build` for docking.
-
-See [the advanced usage guide](ADVANCED_GUIDE.md) for complete walkthroughs, `decisions.json` examples, and the full CLI parameter reference.
+The [advanced guide](ADVANCED_GUIDE.md) covers Find alone, Find followed by manual docking, and a staged workflow for reviewing Match assignments and the plan before Build. It also lists all CLI options and shows how to override decisions.

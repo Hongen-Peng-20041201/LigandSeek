@@ -4,14 +4,13 @@ from io import StringIO
 import json
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+from time import monotonic
 
 import numpy as np
 from chimerax.atomic import Atom, Residue, Residues
 from chimerax.core.commands import run
 from chimerax.core.errors import UserError
 from chimerax.core.models import Model
-from chimerax.core.session import save
 from chimerax.graphics.camera import OrthographicCamera
 from chimerax.map import volume_from_grid_data
 from chimerax.map.molmap import molmap
@@ -42,11 +41,135 @@ def add_sticks(structure, parent, name, color, visible):
     structure.display = visible
 
 
-# ================================================================================================
+def identity_window(rows, switch, parent):
+    """Keep the Qt window local to this launch. Only native models go into a saved session."""
+    from Qt.QtCore import Qt, QPoint
+    from Qt.QtWidgets import (QApplication, QDialog, QLabel, QLineEdit, QPushButton,
+                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                              QHeaderView, QAbstractItemView)
+    from chimerax.core.models import MODEL_DISPLAY_CHANGED, REMOVE_MODELS
+
+    main = session.ui.main_window
+    dialog = QDialog(main, Qt.WindowType.Tool)
+    dialog.setWindowTitle("Ligand identities")
+    dialog.setObjectName("LigandSeekIdentities")
+    layout = QVBoxLayout(dialog)
+    source = next((r["source"] for r in rows if r["source"] != "manual"), "manual")
+    layout.addWidget(QLabel(f"Input order: {source}    ·    M = manual assignment" if
+                            any(r["source"] == "manual" for r in rows) else f"Input order: {source}"))
+    table = QTableWidget(len(rows), 4)
+    table.setHorizontalHeaderLabels(["ID", "CCD", "Input SMILES", ""])
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+    table.verticalHeader().hide()
+    table.setAlternatingRowColors(True)
+    table.setShowGrid(False)
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+    table.setColumnWidth(0, 56)
+    table.setColumnWidth(1, 74)
+    table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+    table.setColumnWidth(3, 76)
+    layout.addWidget(table)
+    for i, row in enumerate(rows):
+        for column, key in enumerate(("id", "ccd")):
+            item = QTableWidgetItem(row[key] or "—")
+            if not row["valid"]:
+                item.setToolTip("This input did not yield a valid identity.")
+                item.setForeground(Qt.GlobalColor.darkRed)
+            table.setItem(i, column, item)
+        # Scroll only the SMILES cell, so its ID and copy action stay visible.
+        field = QLineEdit(row["smiles"])
+        field.setReadOnly(True)
+        field.setFrame(False)
+        field.setCursorPosition(0)
+        field.setFixedWidth(field.fontMetrics().horizontalAdvance(field.text()) + 24)
+        scroll = QScrollArea()
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(field)
+        table.setCellWidget(i, 2, scroll)
+        button = QPushButton("Copy")
+        button.setAutoDefault(False)
+        button.setToolTip(f"Copy the complete SMILES for {row['id']}")
+        button.clicked.connect(lambda checked=False, text=row["smiles"]: QApplication.clipboard().setText(text))
+        table.setCellWidget(i, 3, button)
+        table.setRowHeight(i, max(field.sizeHint().height() + 24, button.sizeHint().height() + 8))
+    area = main.graphicsArea()
+    dialog.setFixedWidth(min(560, max(360, area.width() - 32)))
+    dialog.resize(dialog.width(), min(410, table.verticalHeader().length() + 100))
+    dialog.move(area.mapToGlobal(QPoint(16, 34)))
+
+    def update(trigger, model):
+        if model in (parent, switch):
+            dialog.setVisible(switch.visible)
+
+    def closed(result):
+        if not switch.deleted:
+            switch.display = False
+
+    def removed(trigger, models):
+        if switch in models:
+            for handler in handlers:
+                handler.remove()
+            dialog.hide()
+            dialog.deleteLater()
+
+    handlers = [session.triggers.add_handler(MODEL_DISPLAY_CHANGED, update),
+                session.triggers.add_handler(REMOVE_MODELS, removed)]
+    dialog.finished.connect(closed)
+    dialog.show()
+
+
+def categories(parent, items):
+    """Create only populated subgroups. Both are enabled when their parent is shown."""
+    groups = {}
+    for flag, name in ((True, "High-confidence blobs"), (False, "Other blobs")):
+        if any((item["selected"] is True) == flag for item in items):
+            groups[flag] = group(name, parent)
+    return groups
+
+
+def label_offset(view, row, height, placed):
+    """Keep the text next to its true anchor, choosing the clearer side in the opening view."""
+    x, y, _ = view.camera.position.inverse() * tuple(row["center"])
+    width = (0.51 * len(row["label"]) + 0.5) * height
+    choices = []
+    for dy in (0.15, -1.15, -0.5, 0.7, -1.7, 1.3, -2.3):
+        for dx in (0.12 * height, -width - 0.12 * height):
+            left, bottom = x + dx, y + dy * height
+            right, top = left + width, bottom + 1.08 * height
+            overlap = sum(max(0, min(right, r) - max(left, l)) * max(0, min(top, t) - max(bottom, b))
+                          for l, b, r, t in placed)
+            choices.append((overlap, (left, bottom, right, top), (dx, dy * height, 0)))
+    _, box, offset = min(choices, key=lambda choice: choice[0])
+    placed.append(box)
+    return offset
+
+
+def add_labels(parent, rows):
+    from chimerax.geometry import translation
+    from chimerax.label.label3d import ModelLabel, labels_model
+
+    labels = group("Match labels" if scene["blobs"] else "Build labels", parent)
+    labels.display = False
+    groups = categories(labels, rows) if scene["blobs"] else None
+    # Scale text to the fitted scene so a dense overview stays legible at different display DPIs.
+    view = session.main_view
+    height = 0.016 * min(view.window_size) * view.pixel_size()
+    placed = []
+    for row in rows:
+        owner = groups[row["selected"] is True] if groups else labels
+        anchor = group("Blob " + row["label"], owner)
+        # A translated, geometry-free model anchors native 3D text without adding atoms.
+        anchor.position = translation(row["center"])
+        settings = dict(text=row["label"], size=32, height=height, offset=label_offset(view, row, height, placed),
+                        color=(16, 45, 83, 255), background=(255, 255, 255, 138))
+        labels_model(anchor, create=True).add_labels([anchor], ModelLabel, session.main_view,
+                                                     settings=settings, on_top=True)
+
+
+
+started = monotonic()
 folder = Path(__file__).resolve().parent
-target = folder.parent / "visualization.cxs"
-if target.exists() or target.is_symlink():
-    raise UserError("Move the existing visualization.cxs before creating another session.")
 if session.models.list():
     raise UserError("Open this script in a fresh ChimeraX window.")
 scene = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -56,6 +179,7 @@ run(session, "lighting soft")
 run(session, "lighting depthCue false")
 
 # 先提取沉积配体, 再从两份受体中都移除非聚合物, 避免把配体计入受体表面.
+session.logger.info("LigandSeek: loading receptors and computing surfaces")
 structures = []
 if scene["reference"]:
     structures.append(("Reference receptor", scene["reference"]))
@@ -105,6 +229,7 @@ for index, (label, source) in enumerate(structures):
 with np.load(folder / scene["grid"], allow_pickle=False) as grid:
     step = grid["voxel_size"].astype(float)
     first = grid["origin"].astype(float) + 0.5 * step
+session.logger.info("LigandSeek: loading density and ligands")
 density = np.load(folder / scene["density"], allow_pickle=False)[0]
 grid = ArrayGridData(density, origin=tuple(first), step=tuple(step), name="Experimental density")
 volume = volume_from_grid_data(grid, session, style="surface", show_dialog=False)
@@ -115,6 +240,7 @@ for small, title in [(True, "Reference small molecules"), (False, "Other referen
     if not subset:
         continue
     parent = group(title, None)
+    parent.display = small
     for ligand, model in subset:
         name = ligand["name"]
         if small:
@@ -122,13 +248,13 @@ for small, title in [(True, "Reference small molecules"), (False, "Other referen
             name += " (" + tag + ")"
         part = ligand["residues"][0]
         name += " · Chain {chain} · {number}{insertion}".format(**part)
-        add_sticks(model, parent, name, (0, 201, 186, 255), small)
+        add_sticks(model, parent, name, (0, 201, 186, 255), True)
 
 if scene["poses"]:
-    poses = group("Predicted poses", None)
-    site = "Blob" if scene["masks"] else "Site"
+    title = "Predicted poses (known site)" if scene["known_site"] else "Predicted poses"
+    poses = group(title, None)
     for request in scene["poses"]:
-        parent = group(f"{site} {request['id']} · {request['name']}", poses)
+        parent = group(f"Blob {request['id']} · {request['name']}", poses)
         # 按物理记录截取原 SDF, 保留 RDKit 写出的首行空标题. 不重新构象化或对齐.
         text = (folder / request["sdf"]).read_text(encoding="utf-8")
         records = re.split(r"^\$\$\$\$[ \t]*\n?", text, flags=re.MULTILINE)
@@ -139,13 +265,16 @@ if scene["poses"]:
             add_sticks(model, parent, name, (246, 72, 142, 255), rank == 1)
 
 if scene["blobs"]:
+    session.logger.info("LigandSeek: preparing Find regions")
     parent = group("Find blobs", None)
+    parent.display = False
+    groups = categories(parent, scene["blobs"])
     with np.load(folder / scene["masks"], allow_pickle=False) as regions:
         offsets = regions["voxel_offsets"]
         voxels = regions["voxel_index_global_zyx"].astype(np.int64)
     for region in scene["blobs"]:
         number = region["id"]
-        label = f"Blob {number}" + (" (high confidence)" if region["selected"] else "")
+        label = f"Blob {number}" + (f" · {region['name']}" if region["name"] else "")
         points = voxels[offsets[number]:offsets[number + 1]]
         # 在轮廓四周各补一层零, 保留贴边和单体素区域. 不做平滑或重采样.
         low = points.min(axis=0) - 1
@@ -153,19 +282,19 @@ if scene["blobs"]:
         mask[tuple((points - low).T)] = 1
         grid = ArrayGridData(mask, origin=tuple(first + step * low[::-1]), step=tuple(step), name=label)
         blob = volume_from_grid_data(grid, session, style="surface", open_model=False, show_dialog=False)
-        session.models.add([blob], parent=parent)
+        session.models.add([blob], parent=groups[region["selected"] is True])
         blob.new_region(ijk_step=(1, 1, 1))
         blob.set_parameters(surface_levels=[0.5], surface_colors=[(89 / 255, 117 / 255, 189 / 255, 0.60)],
                             smoothing=False, subdivision=False)
-        blob.display = False
+        blob.display = True
 
 session.main_view.view_all(pad=0.04)
+identities = group("Ligand identities", None)
+inputs = group("Input ligands", identities)
+rows = [r for r in (scene["blobs"] or scene["poses"]) if r["label"] and r["center"] is not None]
+if rows:
+    add_labels(identities, rows)
 if session.ui.is_gui:
     session.update_loop.update_graphics_now()
-with TemporaryDirectory(dir=target.parent) as scratch:
-    path = Path(scratch) / target.name
-    save(session, str(path), include_maps=True)
-    if target.exists():
-        raise UserError("The destination already exists.")
-    path.rename(target)
-session.logger.info(f"Saved {target}")
+    identity_window(scene["identities"], inputs, identities)
+session.logger.info(f"LigandSeek: scene ready in {monotonic() - started:.1f} s")

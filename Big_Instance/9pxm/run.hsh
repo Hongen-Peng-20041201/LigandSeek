@@ -1,1 +1,1 @@
-ligandseek infer input/sample.json --scope wide --find-seed 0 --match-seed 0 --build-seed 0 --k 12 --output output
+ligandseek infer prepared/sample.json --scope wide --find-seed 0 --match-seed 0 --build-seed 0 --k 12 --output predictions

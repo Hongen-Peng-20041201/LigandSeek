@@ -20,7 +20,7 @@ if [[ -f "$target/bin/ChimeraX" && -x "$target/bin/ChimeraX" ]]; then
     exit 0
 fi
 if [[ -e "$target" || -L "$target" ]]; then
-    echo "Cannot install over $target. Move it first or use --chimerax with an existing executable." >&2
+    echo "Cannot install over $target. Move it first or use your existing ChimeraX installation." >&2
     exit 1
 fi
 if [[ ${1:-} == "$accept" && $# == 1 ]]; then

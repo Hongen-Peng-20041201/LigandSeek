@@ -44,18 +44,17 @@ Repeat the `source` command in each new shell.
 
 ## Run an example
 
-The [v1.0.0 release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0) provides the model files used by the installer, sample archives, and `SHA256SUMS` for verifying downloads.
+The [v1.1.0 release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.1.0) provides seven examples and `SHA256SUMS`. The installer still uses the [v1.0.0 model files](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0).
 
 Start with 9PXM. From the repository root, download and extract the archive.
 
 ```bash
 cd Big_Instance/9pxm
-curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.0.0/9pxm.tar.gz
+curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.1.0/9pxm.tar.gz
 tar -xzf 9pxm.tar.gz
 ```
 
-
-To regenerate the predictions, run the following command in `Big_Instance/9pxm/` with the LigandSeek environment loaded. On a cluster, use a GPU compute node. This replaces the supplied predictions in `output/`.
+You can [visualize the supplied predictions](visualization/README.md) immediately. To regenerate them, run the following command in `Big_Instance/9pxm/` on a GPU node with the LigandSeek environment loaded. **This replaces the supplied `predictions/` directory.**
 
 ```bash
 bash run.hsh
@@ -63,11 +62,11 @@ bash run.hsh
 
 To limit the example to 8 logical CPUs, use `LIGANDSEEK_CPU=8 bash run.hsh`. For a direct command, add `--cpu 8`. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits) for cluster settings.
 
-You can [visualize the supplied predictions in ChimeraX](visualization/README.md) at any stage and save a portable session with embedded maps. For the other examples in `Big_Instance/`, replace `9pxm` with `5jul`, `9k5e`, or `9bjj` in the commands above. The original 9K5E map is available separately as `9k5e-map.tar.gz`. You can run and visualize 9K5E without it. For directory details and rerun notes across all four examples, see the [examples guide](Big_Instance/README.md).
+To inspect the results, [export a portable folder and open `open.py` in ChimeraX](visualization/README.md). See the [large examples](Big_Instance/README.md) for 5JUL, 9K5E and 9BJJ or the [findings](Findings/README.md) for 5JZC, 8PQV and 9OUL.
 
 ## Use your own map
 
-Place your raw map and `raw.json` in a task directory and run LigandSeek end-to-end. The [user guide](GUIDE.md) shows a complete 9BJJ walkthrough (input layout, preparation, end-to-end inference, and visualization); see the [advanced usage guide](ADVANCED_GUIDE.md) for staged workflows, manual `decisions.json` overrides, and full CLI options.
+Place your raw map and `raw.json` in a task directory and run LigandSeek end-to-end. The [user guide](GUIDE.md) shows a complete 9BJJ walkthrough covering input layout, preparation, inference and visualization. See the [advanced usage guide](ADVANCED_GUIDE.md) for staged workflows, manual `decisions.json` overrides, and full CLI options.
 
 ```bash
 ligandseek run raw/raw.json --output .

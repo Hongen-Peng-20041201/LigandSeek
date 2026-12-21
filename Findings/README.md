@@ -17,11 +17,11 @@ The binding site and ligand identity were already known, so this analysis runs o
 
 ## Download the data
 
-From the repository root, set `id` to `5jzc`, `8pqv`, or `9oul` and download the corresponding [v1.0.0 archive](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0).
+From the repository root, set `id` to `5jzc`, `8pqv`, or `9oul` and download the corresponding [v1.1.0 archive](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.1.0).
 
 ```bash
 id=5jzc
-release=https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.0.0
+release=https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.1.0
 curl -fL "$release/$id.tar.gz" -o "Findings/$id/$id.tar.gz" &&
   tar -xzf "Findings/$id/$id.tar.gz" -C "Findings/$id"
 ```
@@ -30,12 +30,7 @@ You can [visualize the supplied predictions in ChimeraX](../visualization/README
 
 ## Regenerate the predictions
 
-Rerunning the analysis replaces the supplied predictions. To keep them, change `--output` in `run.hsh` to a new directory first.
-
-| Structure | Prediction directory relative to `run.hsh` |
-| --- | --- |
-| 5JZC, 8PQV | `output/` |
-| 9OUL | `output/seed_43200000/` |
+Each script reads `prepared/sample.json` and **replaces the supplied `predictions/` directory**. Move that directory aside first if you want to keep it. For 9OUL, `prepared/known_site.json` and `prepared/known_site_decision.json` supply the known site and docking decision. No Find or Match results are expected.
 
 After [installing LigandSeek](../README.md#install), run the following commands from the repository root on a GPU node. Set `id` to the same value you used for the download.
 

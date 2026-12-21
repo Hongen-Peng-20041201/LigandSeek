@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from shutil import copyfile
+from subprocess import CalledProcessError
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
@@ -18,12 +19,39 @@ from docking.assets import BOND_TYPES, CHIRAL_TYPES, LIGAND_ELEMENTS, read_recep
 from ligandseek.ccd import materialize_components
 
 
-def analyze(cif: Path, inputs: Path, sample_id: str, models: Path, work: Path) -> list[dict]:
+def _rebuild_inputs(assets: dict, models: Path, work: Path) -> Path:
+    """只在临时目录复用 Find 的受体解析和密度准备, 不启动推理或补写共享 CCD 缓存."""
+    from ligandseek.find.inputs import prepare_inputs
+
+    simulation = assets["simulated_map"]
+    simulation.resolve(strict=True).relative_to(work.parent)
+    if simulation.suffix.lower() == ".npy":
+        simulation.with_suffix(".npz").resolve(strict=True).relative_to(work.parent)
+
+    cache = work / "receptor-ccd"
+    cache.mkdir()
+    source = models / "ccd"
+    block = gemmi.cif.read(str(assets["receptor_cif"])).sole_block()
+    for code in set(block.find_values("_atom_site.label_comp_id")):
+        if not code.isascii() or not code.isalnum():
+            raise ValueError("Invalid receptor CCD identifier")
+        template = source / f"{code.upper()}.pkl"
+        if template.is_file():
+            copyfile(template, cache / template.name)
+    dictionary = source / "components.cif.gz"
+    if dictionary.is_file():
+        (cache / dictionary.name).symlink_to(dictionary.resolve())
+    inputs = work / "inputs"
+    prepare_inputs(assets, inputs, cache)
+    return inputs
+
+
+def analyze(cif: Path, inputs: Path, assets: dict, models: Path, work: Path) -> list[dict]:
     """按 Stage C 的顺序提取参考配体, 逐实例标注可视化资格. 不读取预测身份、位置或排名.
 
     - cif: 含受体和配体的单数据块 mmCIF.
     - inputs: 本次 find/inputs, 包含 parse 和 density.
-    - sample_id: Find 样本编号, 如 "9pxm".
+    - assets: 含样本编号、输入受体及两张密度图的样本记录. 缺少缓存时在 work 中解析.
     - models: 安装的模型目录, 只读其 ccd 子目录中的模板和固定版词典.
     - work: 已创建的临时目录, 仅在此处补齐本次需要的 CCD 模板.
 
@@ -88,10 +116,12 @@ def analyze(cif: Path, inputs: Path, sample_id: str, models: Path, work: Path) -
 
     # 所有小分子共用同一组受体和图. 可读取但不符合要求的资料判为不通过, 无法读取则保留未知.
     common, common_reason = True, None
-    sample = sample_id.lower()
-    density = inputs / "density" / sample
+    sample = assets["sample_id"].lower()
     if any(entry["type_tag"] == "small_molecule" for entry in occurrences):
         try:
+            if not inputs.is_dir():
+                inputs = _rebuild_inputs(assets, models, work)
+            density = inputs / "density" / sample
             coords = read_receptor(inputs / "parse" / sample / "receptor_tokens.npz")["coords"]
             if not len(coords) or not np.isfinite(coords).all():
                 common_reason = "empty_or_nonfinite_standard_receptor"
@@ -117,7 +147,7 @@ def analyze(cif: Path, inputs: Path, sample_id: str, models: Path, work: Path) -
             if len(geometry) == 2 and not all(np.array_equal(a, b) for a, b in zip(*geometry)):
                 common_reason = "exp_sim_geometry_mismatch"
             common = common_reason is None
-        except (OSError, ValueError, KeyError, EOFError, BadZipFile) as error:
+        except (OSError, ValueError, KeyError, EOFError, BadZipFile, RuntimeError, CalledProcessError) as error:
             common, common_reason = None, f"unavailable receptor or density data ({type(error).__name__})"
 
     results = []
