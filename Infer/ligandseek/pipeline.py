@@ -11,6 +11,7 @@ from shutil import rmtree
 import subprocess
 import sys
 
+from . import progress
 from .identity import normalize_identities
 from .runtime import execute
 from .selection import matched_smiles, plan_docking
@@ -68,6 +69,8 @@ def run_sample(
         - build.json: 样本标识、身份轴及实际提交的 results, 单请求的姿态文件与排名见 stages.build.
     """
     # ———————————— 整理输入与 override ——————————
+    if command == "infer":
+        progress.stage("Find")
     sample_data = read_json(sample)
     # sample_data 读取 sample.json 中的路径并保存
     for field in ("experimental_map", "receptor_cif", "simulated_map"):
@@ -115,9 +118,11 @@ def run_sample(
         # see me: Find
         blobs = execute("find", sample_data, [], models, output / "find", find_seed)
         write_json(output / "find.json", {**header, "seed": find_seed, "candidates": blobs})
+        progress.message(f"Found {len(blobs)} regions")
         if until == "find":
             return
         # see me: Match
+        progress.stage("Match")
         blobs = execute("match", sample_data, blobs, models, output / "find", match_seed)
         for candidate in blobs:
             candidate["predicted_smiles"] = matched_smiles(candidate, smiles)
@@ -132,6 +137,8 @@ def run_sample(
         for blob in blobs:
             blob.pop("reference", None)
 
+    if command == "infer":
+        progress.stage("Build")
     plan_identities = sample_data["identities"]
     # 准备信息过滤
     # 只有 scope="narrow" 时才会使用 GT 信息过滤(truth 来自 reference.json)
@@ -155,6 +162,7 @@ def run_sample(
                            foreground_threshold=foreground_threshold, decisions=overrides, seed=build_seed)
     write_json(output / "plan.json", {**header, "scope": scope, "k": k, "seed": build_seed,
                                      "foreground_threshold": foreground_threshold, "candidates": planned})
+    progress.plan(planned)
     if command == "plan":
         return
     # 把中心、手选或预测身份及执行参数传给采样器; 参考坐标和真实归属留在 plan 中.
@@ -163,3 +171,4 @@ def run_sample(
     requests = [{field: item[field] for field in request_fields} for item in planned if item["plan_action"] == "dock"]
     results = execute("build", sample_data, requests, models, output / "build", build_seed) if requests else []
     write_json(output / "build.json", {**header, "results": results})
+    progress.summary(results, output / "build.json")

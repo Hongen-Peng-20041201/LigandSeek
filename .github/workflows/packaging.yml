@@ -31,3 +31,6 @@ jobs:
       - name: Check CPU limits and Linux child process affinity
         working-directory: ${{ runner.temp }}
         run: python "$GITHUB_WORKSPACE/tests/test_cpu.py" -v
+      - name: Check CLI progress without models
+        working-directory: ${{ runner.temp }}
+        run: python "$GITHUB_WORKSPACE/tests/test_progress.py" -v

@@ -8,6 +8,8 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 
+from ligandseek import progress
+
 
 def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
     """从 raw 指定的单样本 JSON 得到 output/sample.json. 一次准备全部成功后发布目录.
@@ -28,7 +30,8 @@ def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
     # 失败时保留本次未完成目录及外部程序的真实输出. 并发调用拥有不同的工作目录, 只有完整样本会发布到 output.
     staging = Path(mkdtemp(dir=output.parent, prefix=f"{output.name}.unfinished-"))
     print(f"Prepare 工作目录 {staging}", flush=True)
-    subprocess.run([python, "-B", __file__, str(raw), str(models), str(staging)], env=env, check=True)
+    with progress.delegate(env):
+        subprocess.run([python, "-B", __file__, str(raw), str(models), str(staging)], env=env, check=True)
     staging.rename(output)
     return output / "sample.json"
 
@@ -69,11 +72,18 @@ def assemble_sample(raw_path: Path, models: Path, output: Path) -> None:
     # 每个耗时步骤返回时即可在未完成目录查到它实际采用的参数. sample.json 最后写入.
     provenance = output / "prepare.json"
     write_json(provenance, sources)
+    if raw.get("receptor_cif"):
+        progress.step("Using supplied receptor")
+    else:
+        progress.step("CryoAtom2: building receptor", output / "cryoatom2.log")
     sources["receptor"] = receptor = prepare_receptor(raw, experiment, raw_path.parent, output)
     write_json(provenance, sources)
+    progress.step("Preparing density maps")
     sources["density"] = density = prepare_density(raw, experiment, output / "receptor.cif", raw_path.parent, output)
     write_json(provenance, sources)
+    progress.step(f"SMI-TED: encoding {len(records)} identities", output / "smi_ted.log")
     language = encode_records(sample_id, records, models, output) / sample_id
+    progress.step("Saving sample")
     statuses = [json.loads(line) for line in (language / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     identities = []
     for status in statuses:
@@ -88,4 +98,5 @@ def assemble_sample(raw_path: Path, models: Path, output: Path) -> None:
 
 
 if __name__ == "__main__":
-    assemble_sample(*map(Path, sys.argv[1:]))
+    with progress.worker():
+        assemble_sample(*map(Path, sys.argv[1:]))

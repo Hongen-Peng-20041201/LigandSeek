@@ -189,6 +189,7 @@ To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find
 | --- | --- | --- |
 | `sample` | All | Required positional argument: `raw.json` for `prepare`/`run`, or prepared `sample.json` for `infer`/`plan`/`build`. Relative paths inside the JSON are resolved relative to that JSON file. |
 | `--cpu N` | All | Limit execution to N logical CPUs. Overrides `LIGANDSEEK_CPU`. See [CPU limits](#cpu-limits). |
+| `--quiet` | All | Hide [progress updates](#progress-updates). Also available as `LIGANDSEEK_QUIET=1`. |
 | `--output` | All | Required output directory (resolved relative to the current working directory). For `prepare`, the directory must not exist. For `run`, `<output>/prepared/` must not exist. For `infer`, `plan`, and `build`, if `<output>/run.json` already exists, the entire `<output>` directory is deleted and recreated. |
 | `--models` | All | Path to the shared model assets directory. Defaults to `LIGANDSEEK_MODELS` from `environment.sh`. Optional for `plan`; when supplied to `plan`, unlabeled candidate SMILES are classified so `wide` filtering can identify small molecules. |
 | `--candidates` | `plan`, `build` | Required path to `find.json` or `match.json` from the same sample. Stored scores are read using that file's `identity_smiles` and mapped onto the current sample's canonical identity order. |

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .. import progress
+
 
 def build(sample: dict, requests: list[dict], models: Path, directory: Path) -> list[dict]:
     """给每个选定区域的精确 SMILES 生成世界坐标构象. 一次提交包含 50 个姿态, 每个姿态采样 100 步.
@@ -55,6 +57,7 @@ def build(sample: dict, requests: list[dict], models: Path, directory: Path) -> 
         device="cuda", num_candidates=50, batch_size=50, num_steps=100, split="inference",
         dataset=EasyDict(root=str(inputs), smiles_root=str(chemistry), knn=32, pocket_mode="center"),
     )
+    progress.step("Loading docking model")
     training, model_config, model, featurizer, transforms, sampling = load_sampling_runtime(config)
     noiser = build_sampling_noiser(config, training, sampling, featurizer)
     records = [{
@@ -70,6 +73,7 @@ def build(sample: dict, requests: list[dict], models: Path, directory: Path) -> 
     with TemporaryDirectory(prefix=".sampling-", dir=directory) as staging:
         config.output_root = staging
         # 用户要求所有样本共用同一对接流程. 单次实验的续跑记录在正式流程之外保存.
+        progress.count("Requests", 0, len(requests), f"Docking blob {requests[0]['blob_id']}")
         for index, (request, record) in enumerate(zip(requests, records)):
             result = sample_occurrence(dataset, index, model, noiser, featurizer, config, "local-c1")
             native = Path(staging) / config.split / "local-c1" / sample_id / str(request["blob_id"])
@@ -94,4 +98,5 @@ def build(sample: dict, requests: list[dict], models: Path, directory: Path) -> 
                 "pose_file": pose_file, "top1_sample_index": top,
                 "failure_reason": next((c["error"] for c in candidates if c["error"]), None),
             })
+            progress.docked(results, requests)
     return results

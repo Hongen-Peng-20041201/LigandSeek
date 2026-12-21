@@ -8,6 +8,8 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .. import progress
+
 
 def calibration_directory(models: Path, sample: dict) -> Path:
     """返回本次受体的两份冻结校准文件所在目录. 新包使用 find/calibration/ca2 或 deposited, 旧 CA2 模型包使用 find/."""
@@ -61,8 +63,10 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
     assets = models / "find"
     calibration = calibration_directory(models, sample)
     inputs = directory / "inputs"
+    progress.step("Preparing map and receptor inputs")
     prepare_inputs(sample, inputs, models / "ccd")
 
+    progress.step("Loading Find model")
     runtime = OmegaConf.load(assets / "runtime.yaml")
     wrapper, training = load_stage1_wrapper(assets / "model.ckpt", assets / "config.yaml", "cpu", "current_workspace")
     wrapper.to(torch.device(runtime.device))
@@ -73,6 +77,7 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
     dataset_options.update(all_data_path=str(inputs), split_file=[first_window], mode="full_map", box_pool_root=None, enable_random_rotation=False)
     dataset = Stage1Dataset(**dataset_options)
 
+    progress.step("Scanning full map")
     windows = runtime.window
     full = infer_full_map(dataset, dataset.collate_fn, wrapper, sample_id, str(runtime.device),
                           windows.stride_zyx, windows.gaussian_sigma, windows.batch_size, windows.workers,
@@ -81,12 +86,15 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
     publish_stage1_artifact(directory / "probability" / "probability_map.npz", {
         "probability_map": full.probability_map, "origin_xyz": full.origin_xyz, "voxel_size_xyz": full.voxel_size_xyz,
     }, None)
+
+    progress.step("Extracting candidate regions")
     semantic = json.loads((calibration / "F2_semantic.json").read_text(encoding="utf-8"))
     blobs = extract_probability_blobs(full.probability_map, float(semantic["threshold_value"]))
     publish_stage1_artifact(directory / "blobs" / "F2_blobs.npz", blobs, None)
-
     # 原 centered 前向的最小体素数为 8. 最终 selected 还要求区域体积和 Gaussian 分数分别过冻结阈值.
     selection = json.loads((calibration / "F2_gaussian.json").read_text(encoding="utf-8"))
+
+    progress.step("Running local inference on candidate regions")
     local = runtime.centered
     with ThreadPoolExecutor(max_workers=1) as packer:
         packed, _ = infer_centered_boxes(dataset=dataset, collator=dataset.collate_fn, wrapper=wrapper, pdb_id=sample_id,
@@ -96,6 +104,8 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
                                          centered_workers=local.workers, prefetch_batches=local.prefetch_batches,
                                          pending_cpu_batches=local.pending_cpu_batches, forward_min_voxels=8, packer=packer)
         centered = packed.result()
+
+    progress.step("Scoring candidate regions")
     centered["score"] = score_centered_candidates(centered, score_mode=selection["score_mode"], score_parameters=selection["score_parameters"]).astype(np.float32)
     # (C,), True 表示进入 Find 最终选择集合. 未选中的局部候选仍参与 Match.
     count = centered["source_voxel_count"]

@@ -6,6 +6,8 @@ match 返回逐区域的前景概率及身份得分. match_model.json 记录原�
 import json
 from pathlib import Path
 
+from .. import progress
+
 
 def match(sample: dict, candidates: list[dict], models: Path, find_directory: Path, seed: int) -> list[dict]:
     """从当前模型库加载 strongest-1, 对 B 个区域逐个计算前景概率及用户 I 个精确 SMILES 的得分.
@@ -32,6 +34,7 @@ def match(sample: dict, candidates: list[dict], models: Path, find_directory: Pa
     checkpoint = load_checkpoint(checkpoint_path, map_location="cpu")
     identities = sample["identities"]
     chemistry = find_directory.parent / "match" / "chemistry"
+    progress.step(f"Preparing graphs for {len(identities)} identities")
     excluded = prepare_graphs([item["smiles"] for item in identities], chemistry)
     store = SmilesGraphStore(chemistry / "smiles_graphs_v1.npz")
 
@@ -61,6 +64,7 @@ def match(sample: dict, candidates: list[dict], models: Path, find_directory: Pa
         json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8",
     )
     if not candidates:
+        progress.step("No regions to match")
         return []
 
     torch.manual_seed(seed)
@@ -80,6 +84,7 @@ def match(sample: dict, candidates: list[dict], models: Path, find_directory: Pa
         features = np.concatenate((atom["feat"], atom["is_backbone"][:, None]), axis=1).astype(np.float32)
 
     result = []
+    progress.count("Regions", 0, len(candidates))
     with torch.inference_mode():
         for start in range(0, len(candidates), 32):
             selected = candidates[start:start + 32]
@@ -99,4 +104,5 @@ def match(sample: dict, candidates: list[dict], models: Path, find_directory: Pa
                     scores[slot] = value
                 result.append({**region, "identity_scores": scores, "foreground_probability": probability})
             del output, batch
+            progress.count("Regions", len(result), len(candidates))
     return result

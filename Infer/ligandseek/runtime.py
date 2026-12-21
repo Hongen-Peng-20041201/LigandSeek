@@ -10,6 +10,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from . import progress
+
 
 def execute(stage: str, sample: dict, candidates: list[dict], models: Path, directory: Path, seed: int) -> list[dict]:
     """
@@ -47,12 +49,13 @@ def execute(stage: str, sample: dict, candidates: list[dict], models: Path, dire
         args = Path(scratch) / "arguments.json"
         result = Path(scratch) / "predictions.json"
         args.write_text(json.dumps([stage, sample, candidates, str(models), str(directory), seed]), encoding="utf-8")
-        subprocess.run([python, "-B", "-m", "ligandseek.runtime", str(args), str(result)],
-                       cwd=px if stage == "build" and px.is_dir() else directory, env=env, check=True)
+        with progress.delegate(env):
+            subprocess.run([python, "-B", "-m", "ligandseek.runtime", str(args), str(result)],
+                           cwd=px if stage == "build" and px.is_dir() else directory, env=env, check=True)
         return json.loads(result.read_text(encoding="utf-8"))
 
 
-if __name__ == "__main__":
+def _run_stage():
     stage, sample, candidates, models, directory, seed = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     if stage == "find":
         from .find import find
@@ -64,3 +67,8 @@ if __name__ == "__main__":
         from .build import build
         predictions = build(sample, candidates, Path(models), Path(directory))
     Path(sys.argv[2]).write_text(json.dumps(predictions, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    with progress.worker():
+        _run_stage()

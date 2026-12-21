@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
+from . import progress
 from .cpu import limit_cpus
 from .pipeline import run_sample
 
@@ -20,6 +21,7 @@ def main(argv: list[str] | None = None) -> None:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("sample", type=Path, help="本样本的输入说明 JSON")
         command.add_argument("--cpu", metavar="N", help="最多使用 N 个逻辑 CPU，优先于 LIGANDSEEK_CPU")
+        command.add_argument("--quiet", action="store_true", help="关闭进度提示，保留警告和错误")
         command.add_argument("--output", type=Path, required=True, help="本次运行的新目录")
         command.add_argument("--models", type=Path, default=os.getenv("LIGANDSEEK_MODELS"), required=name != "plan" and not os.getenv("LIGANDSEEK_MODELS"), help="模型资产目录, 可由安装环境 LIGANDSEEK_MODELS 指定")
         if name == "prepare":
@@ -41,6 +43,11 @@ def main(argv: list[str] | None = None) -> None:
         limit_cpus(vars(args).pop("cpu"))
     except (ValueError, OSError) as error:
         parser.error(f"Cannot set CPU limit. {error}")
+    with progress.session(args.command, getattr(args, "until", None), vars(args).pop("quiet")):
+        _run(args)
+
+
+def _run(args):
     if args.command in ("run", "prepare"):
         from ligandseek_prepare import prepare_sample
 
