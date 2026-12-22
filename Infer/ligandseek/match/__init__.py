@@ -38,10 +38,11 @@ def match(sample: dict, candidates: list[dict], models: Path, find_directory: Pa
     excluded = prepare_graphs([item["smiles"] for item in identities], chemistry)
     store = SmilesGraphStore(chemistry / "smiles_graphs_v1.npz")
 
-    # SMILES, graph.npz, language_embedding
+    # 全部构图失败时不打开空包, 区域前景仍由 candidate_encoder 单独计算.
+    failed = {item["smiles"] for item in excluded}
     slots, graphs, language = [], [], []
     for slot, item in enumerate(identities):
-        if item["smiles"] not in store:
+        if item["smiles"] in failed:
             continue
         if not item.get("embedding"):
             excluded.append({"smiles": item["smiles"], "error": "missing SMI-TED embedding"})

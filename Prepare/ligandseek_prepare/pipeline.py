@@ -17,8 +17,29 @@ def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
     - raw: UTF-8 JSON 路径. experimental_map 指原始实验图, smiles 是用户输入的字符串列表. receptor_cif 或按种类给出的 FASTA 决定受体来源.
     - models: 本次安装的模型资产根目录. libraries/AdaLigand 中保存所调用的密度与语言模型生产函数.
     - output: 尚不存在的新目录. 允许多个不同输出目录共享同一组只读输入.
-    - sample.json: 单样本字典, sample_id 与 receptor_source 标识样本和受体条件. experimental_map、simulated_map、receptor_cif 指本目录中的两个 NPY 和一个 CIF. identities 按首次给出规范身份的顺序列出 smiles、embedding.
-    - prepare.json: 记录原始图、文件路径、受体调用、分辨率来源和每个输入字符串对应的身份编号. 具体字段和失败示例见 INPUTS.md.
+    - sample.json: 单个样本的 JSON 字典. 所有路径相对于该文件.
+        - sample_id: 小写样本标识, 如 "9bjj".
+        - receptor_source: 受体来源, "ca2" 或 "deposited".
+        - receptor_cif: 受体文件 receptor.cif, 世界 XYZ 坐标, 单位 Å.
+        - map_convention: 实验图原点约定, 缺省为 "adaligand", 也可显式指定 "mrc".
+        - experimental_map: 实验密度 exp.npy, float32 (1,Z,Y,X), 单通道, 后三轴分别是 Z、Y、X 方向的体素数.
+        - simulated_map: 模拟密度 sim.npy, 与实验密度形状及网格相同. 两图同名 NPZ 的几何字段见 prepare_density.
+        - identities: I 个不同的非空模型字符串按升序排列.
+            - smiles: 该身份交给 SMI-TED 的精确字符串, 如 "CCO".
+            - embedding: 包含 float32 (768,) 向量的 NPZ 相对路径, 无可用向量时为 None.
+        - smiles_inputs: 与用户输入顺序一致的 S 项列表, 同一身份允许对应多项原文.
+            - input_smiles: 未经化学转换的原文, 如 "OCC".
+            - identity_index: identities 的零基下标, 空白输入对应 None.
+    - prepare.json: 来源记录, JSON 字典. 计算完成一个阶段后更新相应字段.
+        - input: 原始样本 JSON 的绝对路径.
+        - experimental_map: 原始实验图的绝对路径.
+        - models: 本次模型资产根目录.
+        - smi_ted_model: SMI-TED 模型目录.
+        - smiles_inputs: 同 sample.json 的逐输入映射.
+        - receptor: 受体来源、序列和生成命令, 字段见 prepare_receptor.
+        - density: 分辨率、原点约定、Chimera 版本及原子数, 字段见 prepare_density.
+    - cryoatom2.log: 只在运行 CryoAtom2 时写入命令、版本、程序输出及退出状态.
+    - smi_ted.log: SMI-TED 编码命令、程序输出及退出状态. 每个身份的编码状态文件见 encode_records.
     - 返回值: 已发布的 sample.json 绝对路径, 可传给公开 Infer 入口.
     """
     raw, models, output = Path(raw).resolve(), Path(models).resolve(), Path(output).resolve()
@@ -40,32 +61,34 @@ def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
 def assemble_sample(raw_path: Path, models: Path, output: Path) -> None:
     """化学解释器的阶段入口. raw_path、models、output 均为绝对路径, output 是单次准备独占的目录.
 
-    - raw_path: 用户样本 JSON. smiles 的下标是用户输入编号, 规范身份轴在本函数内按首次出现的顺序建立.
+    - raw_path: 用户样本 JSON. smiles 的下标对应用户输入顺序, 身份下标对应精确 prepared_smiles 的排序.
     - models: 已安装的模型资产根. 受体密度和 SMI-TED 使用各自的原生产入口.
-    - output: 写 receptor.cif、exp/sim.npy 和几何 NPZ、smi_ted_289m 向量集、prepare.json 和 sample.json. 两个 JSON 的逐字段示例见 INPUTS.md.
+    - output: 写 receptor.cif、exp/sim.npy 和几何 NPZ、smi_ted_289m 向量集、prepare.json 和 sample.json. 字段见 prepare_sample, 示例见 INPUTS.md.
     """
-    from density import prepare_density
-    from language import encode_records
-    from receptor import prepare_receptor
-    from ligandseek.identity import canonical_smiles
+    from ligandseek_prepare.chemistry import prepare_smiles
+    from ligandseek_prepare.density import prepare_density
+    from ligandseek_prepare.language import encode_records
+    from ligandseek_prepare.receptor import prepare_receptor
     from ligandseek.pipeline import read_json, write_json
 
     raw = read_json(raw_path)
+    if raw.get("map_convention", "adaligand") not in ("adaligand", "mrc"):
+        raise ValueError("map_convention must be adaligand or mrc")
     experiment = (raw_path.parent / raw["experimental_map"]).resolve()
     sample_id = str(raw.get("sample_id", experiment.name.split(".")[0])).lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", sample_id):
         sys.exit("sample_id 需要以字母或数字开头, 并仅使用字母、数字、句点、下划线或短横线.")
 
-    # 紧凑身份轴按首个有效写法出现的顺序建立. 无法解析的原文保留审计记录, 不占 Match 的模型身份槽.
-    aliases, identity_index, records = [], {}, []
+    # S 个输入保留原文与顺序. 完全相同的原文只转换一次, 模型字符串不能重复送回化学准备.
     original_smiles = [raw["smiles"]] if isinstance(raw["smiles"], str) else raw["smiles"]
-    for original in original_smiles:
-        smiles = canonical_smiles(original)
-        if smiles and smiles not in identity_index:
-            index = len(records)
-            identity_index[smiles] = index
-            records.append({"candidate_id": index, "object_key": smiles, "smiles": smiles, "type_tag": None})
-        aliases.append({"input_smiles": original, "identity_index": identity_index.get(smiles)})
+    prepared = {text: prepare_smiles(text) for text in dict.fromkeys(original_smiles)}
+    # I 个不同的非空模型字符串. SMI-TED 的 candidate_id 和 Match、Build 读取的 identities 下标完全一致.
+    axis = sorted({smiles for smiles in prepared.values() if smiles is not None})
+    identity_index = {smiles: index for index, smiles in enumerate(axis)}
+    records = [{"candidate_id": index, "object_key": smiles, "smiles": smiles, "type_tag": None}
+               for index, smiles in enumerate(axis)]
+    # 长度 S. 如 OCC 和 CCO 共享同一个身份下标, 但保留各自输入原文.
+    aliases = [{"input_smiles": text, "identity_index": identity_index.get(prepared[text])} for text in original_smiles]
 
     sources = {"input": str(raw_path), "experimental_map": str(experiment), "models": str(models), "smiles_inputs": aliases,
                "smi_ted_model": os.environ.get("LIGANDSEEK_SMITED_MODEL", str(models / "smi_ted_289m"))}
@@ -93,7 +116,8 @@ def assemble_sample(raw_path: Path, models: Path, output: Path) -> None:
             embedding = (language / status["output_file"]).relative_to(output).as_posix()
         identities.append({"smiles": status["prepared_smiles"], "embedding": embedding})
     sample = {"sample_id": sample_id, "experimental_map": "exp.npy", "simulated_map": "sim.npy", "receptor_cif": "receptor.cif",
-              "receptor_source": receptor["source"], "map_convention": density["map_convention"], "identities": identities}
+              "receptor_source": receptor["source"], "map_convention": density["map_convention"],
+              "identities": identities, "smiles_inputs": aliases}
     write_json(output / "sample.json", sample)
 
 

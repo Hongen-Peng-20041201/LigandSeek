@@ -234,13 +234,18 @@ def count(unit, done, total, detail=""):
     step(text)
 
 
+def request_name(request):
+    """在进度行区分同号的 XYZ 位点与 Find 区域."""
+    return f"site {request['site_id']}" if "site_id" in request else f"blob {request['blob_id']}"
+
+
 def docked(results, requests):
     display = _current.get()
     if display:
         done = len(results)
-        detail = f"blob {requests[done - 1]['blob_id']}: {results[-1]['status']}"
+        detail = f"{request_name(requests[done - 1])}: {results[-1]['status']}"
         if done < len(requests):
-            active = f"Docking blob {requests[done]['blob_id']}"
+            active = f"Docking {request_name(requests[done])}"
             detail = active if display.tty else f"{detail} | {active}"
         count("Requests", done, len(requests), detail)
 

@@ -11,8 +11,8 @@ All examples below assume you already prepared `My_tasks/task_1/prepared/sample.
 | `prepare` | Raw manifest (`raw.json`) | Sample preparation (`prepared/`) | Reconstruct receptor (optional CryoAtom2), align grids, encode SMILES, and write reusable `prepared/sample.json`. |
 | `run` | Raw manifest (`raw.json`) | `prepare` + `infer` (respects `--until`) | One-command end-to-end run writing `prepared/` and `predictions/` under `--output`. |
 | `infer` | Prepared `sample.json` | `--until` (`find`, `match`, or default `build`) | Run from a prepared sample; stop early at `find` or `match` for inspection. |
-| `plan` | Prepared `sample.json` + saved `find.json` or `match.json` | Docking plan (`plan.json`, no docking) | Preview automatic docking requests or test `decisions.json` on CPU before running Build. |
-| `build` | Prepared `sample.json` + saved `find.json` or `match.json` | Docking poses (`build.json` and `build/`) | Skip Find and Match and run docking directly from saved regions, optionally guided by `decisions.json`. |
+| `plan` | Prepared `sample.json` + saved regions or independent sites | Docking plan (`plan.json`, no docking) | Preview automatic docking requests or test `decisions.json` on CPU before running Build. |
+| `build` | Prepared `sample.json` + saved regions or independent sites | Docking poses (`build.json` and `build/`) | Skip Find and Match and run docking directly from saved regions, optionally guided by `decisions.json`. |
 
 ## Directory convention for staged runs
 
@@ -29,7 +29,7 @@ My_tasks/task_1/
 └── decisions.json    # Optional manual overrides
 ```
 
-- Keep `decisions.json` outside `predictions/`. When `--output` already contains `run.json`, LigandSeek replaces that directory.
+- Keep `decisions.json` outside `predictions/`. Use a fresh output directory for each `infer`, `plan` or `build` command. Existing directories are left untouched.
 - Start with no `saved/` directory so `mv predictions saved` renames the directory. Keep `saved/` intact whenever you repeat just the Build step.
 - Each export creates a new `visualization/`. Copy the entire folder to your computer and open `visualization/open.py` in a fresh ChimeraX window using **File → Open**. The commands below move the previous folder into a separate `review.*` directory before re-exporting.
 
@@ -91,17 +91,16 @@ Save the file at **`My_tasks/task_1/decisions.json`** (directly in the task dire
 
 ### Step 3: Run Build and visualize both blobs and poses
 
-Keep the Find output in `saved/`, then run Build. Copy its original Find regions back into `predictions/` so the new export includes both blobs and poses.
+Keep the Find output in `saved/`, then run Build. Pass this original directory to the exporter with `--regions`.
 
 ```bash
 mv predictions saved
 ligandseek build prepared/sample.json --candidates saved/find.json --decisions decisions.json --output predictions
-cp -r saved/find saved/find.json predictions/
 if [ -d visualization ]; then review=$(mktemp -d ./review.XXXXXXXX) && mv visualization "$review/"; fi
-bash ../../visualization/visualize.sh .
+bash ../../visualization/visualize.sh . --regions saved
 ```
 
-To iterate on `decisions.json` later, edit `My_tasks/task_1/decisions.json` and rerun the last four lines (keep `saved/` intact).
+To try another decision, edit `decisions.json`, move `predictions/` to an unused name such as `predictions-1/`, then rerun the last three lines. Keep `saved/` intact.
 
 ---
 
@@ -153,32 +152,46 @@ If you want to override specific regions, create **`My_tasks/task_1/decisions.js
 
 Field rules for `decisions.json`:
 
-- `blob_id` (required): integer region identifier from `find.json` or `match.json` (matches `Blob <id>` in ChimeraX).
+- `blob_id` (required for a Blob override only): integer region identifier from `find.json` or `match.json` (matches `Blob <id>` in ChimeraX).
 - `action` (optional, default `"auto"`): `"dock"` (dock with `smiles`, or `predicted_smiles` if `smiles` is omitted; counts toward `--k`), `"skip"` (exclude region), or `"auto"` (keep automatic filtering/identity; useful for overriding only `seed`).
-- `smiles` (optional): any SMILES from `sample.json`, or a new SMILES not listed in `sample.json` (canonicalized automatically before docking).
+- `smiles` (optional): any SMILES from `sample.json`, or a new SMILES not listed in `sample.json` (prepared once when first supplied).
 - `seed` (optional): integer seed overriding the default `(build_seed + blob_id) mod 2^32`.
 
-You can preview the overridden plan in place:
+Preview the revised plan in a separate directory so you can compare it with `plan/plan.json`.
 
 ```bash
-ligandseek plan prepared/sample.json --candidates predictions/match.json --decisions decisions.json --k 11 --output plan
+ligandseek plan prepared/sample.json --candidates predictions/match.json --decisions decisions.json --k 11 --output plan-revised
 ```
 
 ### Step 3: Run Build and visualize both blobs and poses
 
-Keep the Find and Match output in `saved/` and restore the original Find regions after docking. Omit `--decisions decisions.json` if you did not create that file. The visualization reads the original Match assignments recorded in the Build plan and distinguishes them from any manual substitutions.
+Keep the Find and Match output in `saved/` and provide it to the exporter with `--regions`. Omit `--decisions decisions.json` if you did not create that file. The visualization reads the original Match assignments recorded in the Build plan and distinguishes them from any manual substitutions.
 
 ```bash
 mv predictions saved
 ligandseek build prepared/sample.json --candidates saved/match.json --decisions decisions.json --k 11 --output predictions
-cp -r saved/find saved/find.json predictions/
 if [ -d visualization ]; then review=$(mktemp -d ./review.XXXXXXXX) && mv visualization "$review/"; fi
-bash ../../visualization/visualize.sh .
+bash ../../visualization/visualize.sh . --regions saved
 ```
 
-To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find or Match, simply rerun the last four lines.
+To dock again without repeating Find or Match, edit `decisions.json`, move `predictions/` to an unused name such as `predictions-1/`, then rerun the last three lines. Keep `saved/` intact.
 
 ---
+
+## 4. Dock at a point in ChimeraX
+
+Starting in the task directory, export the prepared sample with `bash ../../visualization/visualize.sh .`. Open the folder on your desktop and choose **Open docking workbench**. [Choose centers and save your decisions](visualization/README.md#4-edit-docking-decisions). Transfer the resulting `decisions.json` back to the task directory.
+
+For a list containing only XYZ sites, run the following commands from that directory.
+
+~~~bash
+ligandseek plan prepared/sample.json --decisions decisions.json --output planned
+ligandseek build prepared/sample.json --decisions decisions.json --output docked
+mv visualization original_view
+bash ../../visualization/visualize.sh . --predictions docked
+~~~
+
+For mixed requests, also supply `--candidates predictions/match.json` to Plan and Build, then add `--regions predictions` to the final export. Sites consume the shared `--k` budget first. Each site has a zero-based ID independent of Blob numbering. See the [request format](Infer/README.md#dock-at-independent-sites).
 
 ## CLI options reference
 
@@ -187,17 +200,19 @@ To adjust `My_tasks/task_1/decisions.json` and dock again without rerunning Find
 | `sample` | All | Required positional argument: `raw.json` for `prepare`/`run`, or prepared `sample.json` for `infer`/`plan`/`build`. Relative paths inside the JSON are resolved relative to that JSON file. |
 | `--cpu N` | All | Limit execution to N logical CPUs. Overrides `LIGANDSEEK_CPU`. See [CPU limits](#cpu-limits). |
 | `--quiet` | All | Hide progress updates. Also available as `LIGANDSEEK_QUIET=1`. |
-| `--output` | All | Required output directory (resolved relative to the current working directory). For `prepare`, the directory must not exist. For `run`, `<output>/prepared/` must not exist. For `infer`, `plan`, and `build`, if `<output>/run.json` already exists, the entire `<output>` directory is deleted and recreated. |
+| `--output` | All | Required output directory (resolved relative to the current working directory). For `prepare`, the directory must not exist. For `run`, both `<output>/prepared/` and `<output>/predictions/` must be new. For `infer`, `plan`, and `build`, `<output>` must not exist, even as an empty directory. |
 | `--models` | All | Path to the shared model assets directory. Defaults to `LIGANDSEEK_MODELS` from `environment.sh`. Optional for `plan`; when supplied to `plan`, unlabeled candidate SMILES are classified so `wide` filtering can identify small molecules. |
-| `--candidates` | `plan`, `build` | Required path to `find.json` or `match.json` from the same sample. Stored scores are read using that file's `identity_smiles` and mapped onto the current sample's canonical identity order. |
+| `--candidates` | `plan`, `build` | Omit for independent XYZ sites. For Blob decisions, give the path to `find.json` or `match.json` from the same sample. Stored scores are read using that file's `identity_smiles` and mapped onto the current sample's sorted exact identity order. |
 | `--until` | `infer`, `run` | Last stage to execute: `find`, `match`, or `build` (default: `build`). |
 | `--scope` | `infer`, `run`, `plan`, `build` | Automatic candidate filter (default: `wide`). `wide` docks candidates classified as `small_molecule` (or unknown type); `narrow` additionally applies ground-truth eligibility from `--reference` when available; `all` removes the small-molecule type filter. |
 | `--k` | `infer`, `run`, `plan`, `build` | Non-negative integer cap on docking requests per sample. Omit for no limit; `0` ranks and evaluates candidates without submitting docking requests. |
 | `--foreground-threshold` | `infer`, `run`, `plan`, `build` | Optional float in `[0, 1]`. Automatic requests below this Match foreground probability are skipped (`below_foreground_threshold`). Disabled by default; equal or unknown probabilities pass. |
-| `--decisions` | `infer`, `run`, `plan`, `build` | Optional path to a JSON array of per-region overrides (`blob_id`, `action`, `smiles`, `seed`). |
+| `--decisions` | `infer`, `run`, `plan`, `build` | Optional path to a JSON array of independent sites and per-region overrides (`blob_id`, `action`, `smiles`, `seed`). |
 | `--reference` | `infer`, `run`, `plan`, `build` | Optional ground-truth reference JSON used only when `--scope narrow` is set. |
 | `--find-seed` | `infer`, `run` | Integer RNG seed for Find (default: `0`). |
 | `--match-seed` | `infer`, `run` | Integer RNG seed for Match (default: `0`). |
+| `--seed` | run, infer, plan, build | Set the same seed for Find, Match and each docking request. Individual request seeds take precedence. CryoAtom2 keeps its own defaults. |
+| `--no-stereo` | run, infer, plan, build | Disable the explicit stereo check in Build ranking. Sampling is unchanged. |
 | `--build-seed` | `infer`, `run`, `plan`, `build` | Base integer RNG seed for Build (default: `0`). Per-region seeds default to `(build_seed + blob_id) mod 2^32`; a `seed` in `decisions.json` takes precedence. |
 
 ### CPU limits

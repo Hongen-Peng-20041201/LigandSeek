@@ -31,12 +31,14 @@ def main(argv: list[str] | None = None) -> None:
             command.add_argument("--find-seed", type=int, default=0)
             command.add_argument("--match-seed", type=int, default=0)
         else:
-            command.add_argument("--candidates", type=Path, required=True, help="同样本的 find.json 或 match.json")
+            command.add_argument("--candidates", type=Path, help="同样本的 find.json 或 match.json，省略时只用手工 XYZ 位点")
         command.add_argument("--k", type=int, help="本样本最多提交的 docking 请求数, 省略则不限")
         command.add_argument("--scope", choices=("wide", "narrow", "all"), default="wide")
+        command.add_argument("--seed", type=int, help="统一 Find、Match 及每次 Build 的种子，单条决定中的 seed 优先")
+        command.add_argument("--no-stereo", action="store_false", dest="stereo", help="关闭 Build 对显式立体标记的评分")
         command.add_argument("--build-seed", type=int, default=0)
         command.add_argument("--foreground-threshold", type=float, help="可选前景概率阈值")
-        command.add_argument("--decisions", type=Path, help="按 blob 指定操作、用于对接的 SMILES 或单请求种子")
+        command.add_argument("--decisions", type=Path, help="指定区域操作或独立 XYZ 位点、SMILES 和可选的单请求种子")
         command.add_argument("--reference", type=Path, help="窄范围可用的实例归属与资格 JSON")
     args = parser.parse_args(argv)
     try:

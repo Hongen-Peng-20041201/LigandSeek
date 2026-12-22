@@ -16,12 +16,15 @@ def input_table(sample: dict, prepared: Path, run: dict) -> tuple[list, dict]:
     keys = [row["smiles"] for row in normalized]
     ccd = {item["smiles"]: item.get("ccd_id") or "" for item in axis}
     if ([row["input_smiles"] for row in normalized] != [item["smiles"] for item in original]
-            or len(ccd) != len(axis) or list(dict.fromkeys(k for k in keys if k)) != list(ccd)):
+            or len(ccd) != len(axis) or {k for k in keys if k} != set(ccd)):
         raise ValueError("Candidate identities or their order disagree between run.json and sample.json")
 
     source = "sample.json"
     inputs = [{"input_smiles": item["smiles"], "identity_index": n} for n, item in enumerate(original)]
     record = prepared / "prepare.json"
+    if "smiles_inputs" in sample:
+        inputs = sample["smiles_inputs"]
+        source = "sample.json"
     if record.is_file():
         record.resolve().relative_to(prepared.resolve())
         inputs = json.loads(record.read_text(encoding="utf-8-sig"))["smiles_inputs"]
@@ -44,7 +47,7 @@ def input_table(sample: dict, prepared: Path, run: dict) -> tuple[list, dict]:
         index = item["identity_index"]
         key = None
         if index is not None:
-            if type(index) is not int or not 0 <= index < len(original) or index > len(seen):
+            if type(index) is not int or not 0 <= index < len(original):
                 raise ValueError(f"Invalid identity_index for L{number} in {source}")
             seen.add(index)
             key = keys[index]

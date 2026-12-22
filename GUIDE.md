@@ -53,7 +53,7 @@ If you downloaded the files individually, save this manifest as `raw/raw.json`.
 
 The candidate order is **ATP**, **A1AP0** (inhibitor MM017) and **Mg²⁺**. The default `wide` scope scores all three and excludes ions from automatic docking.
 
-This manifest was reconstructed from the original 9BJJ inputs. Keep `"map_convention": "adaligand"` and the 3.06 Å resolution for this example. For your own data, change the sample ID, file names, resolution and SMILES. Omit `map_convention` for the default `mrc` convention.
+This manifest was reconstructed from the original 9BJJ inputs. Keep `"map_convention": "adaligand"` and the 3.06 Å resolution for this example. For your own data, change the sample ID, file names, resolution and SMILES. The default is `adaligand`. Set `"map_convention": "mrc"` for the alternative map origin.
 
 Paths in `raw.json` are relative to that file. Choose one receptor mode.
 
@@ -89,7 +89,7 @@ ligandseek infer prepared/sample.json --k 11 --output predictions
 
 Find locates regions, Match scores candidate identities, and the docking plan selects up to 11 requests for Build to generate ranked poses. Reuse `prepared/sample.json` to repeat inference without repeating preparation.
 
-**Keep personal files outside `predictions/`.** If it already contains `run.json`, LigandSeek replaces the entire directory. To rerun the historical 9BJJ example with the original prepared inputs and Build seed `43200000`, use [its supplied script](Big_Instance/README.md#rerunning-an-example). The tutorial uses the default Build seed `0`.
+**The output directory must be new.** If `predictions/` already exists, move it aside or use a new name such as `--output predictions-2`. To rerun the historical 9BJJ example with the original prepared inputs and Build seed `43200000`, use [its supplied script](Big_Instance/README.md#rerunning-an-example), which deletes the example’s previous `predictions/`. The tutorial uses the default Build seed `0`.
 
 ### One-command alternative
 

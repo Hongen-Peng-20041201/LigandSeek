@@ -22,7 +22,7 @@ def calibration_directory(models: Path, sample: dict) -> Path:
 
 # ================================================================================================
 def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
-    """跑 Find：对单个样本产出 candidate blobs, 以及相关的特征和文件.
+    """对单个样本执行 Find, 保存概率图、连通区域和局部特征, 返回供 Match 评分的区域.
 
     输入:
         - sample: 含 sample_id、experimental_map、receptor_cif、simulated_map 的样本. 用同一受体和网格执行整图与局部前向, 如 sample_id="9ter".
@@ -33,12 +33,17 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
     输出文件:
         - inputs/: 输入图和受体的训练格式, 详见 prepare_inputs.
         - probability/probability_map.npz: probability_map 为 float32 (Z,Y,X) 完整配体概率. origin_xyz、voxel_size_xyz 为 float32 (3,) 世界 XYZ 网格角点和间距, 单位 Å.
-        - blobs/F2_blobs.npz: 原概率过阈值的全部 26 连通区域. voxel_offsets (B+1,) 同步切分 voxel_index_global_zyx (V,3) 与 source_probability (V,), B 为区域数, V 为这些区域的完整体素总数. source_probability_mean (B,) 为原区域的平均概率.
+        - blobs/F2_blobs.npz: 原概率过阈值的全部 26 连通区域. B 为区域数, V 为这些区域的完整体素总数.
+            - blob_index: (B,), 区域编号与存储位置一致, 从 0 起.
+            - voxel_index_global_zyx: (V,3), 按区域拼接的整图体素 ZYX 整数下标.
+            - source_probability: (V,), 每个体素的原始概率, 顺序与 voxel_index_global_zyx 一致.
+            - voxel_offsets: (B+1,), 首值 0, 末值 V. 半开区间 [voxel_offsets[i], voxel_offsets[i+1]) 同时切出区域 i 的全部体素下标与概率.
+            - source_probability_mean: (B,), 每个完整区域的平均概率.
         - centered/F2_centered.npz: 上述 B 个区域中达到局部前向最小体积者的原生特征, 按 centered_box_index 指向局部框、source_blob_index 指向完整区域. 增写逐框 score (C,) 与 selected (C,), C 为局部候选数. 文档列出特征和稀疏切片关系.
 
     返回 C 个区域字典, 同一列表传给 Match:
         - blob_id、centered_box_index: 样本内原区域和局部框的整数编号, 如 17 和 4.
-        - center_xyz_A: 长度 3 的浮点列表, 完整区域内体素中心的世界 XYZ 算术均值, 单位 Å.
+        - center_xyz_A: 长度 3 的浮点列表, 完整区域内体素中心的世界 XYZ 算术均值, 单位 Å. 先用局部框的几何反解全图下角点, 再加上完整区域的平均体素中心偏移.
         - selected、probability_mean: 布尔选择标志及原区域平均概率, 如 False 和 0.74.
         - identity_scores、foreground_probability: 当前为 None, Match 填入身份得分与前景概率.
     """
@@ -112,15 +117,35 @@ def find(sample: dict, models: Path, directory: Path, seed: int) -> list[dict]:
     centered["selected"] = (centered["score"] >= np.float32(selection["score_threshold"])) & (count >= selection["prefiltered_min_voxel"]) & (count >= selection["min_voxels"])
     publish_stage1_artifact(directory / "centered" / "F2_centered.npz", centered, None)
 
+    # int64 (B+1,), B 个完整区域的体素分界. 首项 0, 末项 V 是全部区域的体素总数.
+    offsets = np.asarray(blobs["voxel_offsets"], dtype=np.int64)
+    # int64 (V,3), 所有区域在全图的 ZYX 体素下标, 保留落在局部框外的体素.
+    voxels = np.asarray(blobs["voxel_index_global_zyx"], dtype=np.int64)
+    # int64 (C,), C 个局部框各自对应的原区域编号. 编号直接索引 offsets 和 source_probability_mean.
+    centered_blob_ids = np.asarray(centered["source_blob_index"], dtype=np.int64)
+    # float64 (C,3), 局部框在完整实验图上的 ZYX 起始体素下标.
+    box_start_zyx = np.asarray(centered["box_start_zyx"], dtype=np.float64)
+    # float64 (C,3), 局部框下角点和体素间距, 均按世界 XYZ 排列, 单位 Å.
+    box_origin_xyz = np.asarray(centered["box_origin_world"], dtype=np.float64)
+    voxel_size_xyz = np.asarray(centered["voxel_size_world"], dtype=np.float64)
+
     candidates = []
-    for index, blob in enumerate(centered["source_blob_index"]):
-        # (V_blob,3), 此原区域的完整 ZYX 体素索引. 以所有体素算中心, 包括未进入局部框的体素.
-        start, stop = blobs["voxel_offsets"][blob:blob + 2]
-        voxels = blobs["voxel_index_global_zyx"][start:stop]
-        center_xyz = full.origin_xyz + (voxels.mean(axis=0)[::-1] + 0.5) * full.voxel_size_xyz
+    for position, blob_position in enumerate(centered_blob_ids):
+        start = int(offsets[blob_position])
+        stop = int(offsets[blob_position + 1])
+        blob_voxels = voxels[start:stop]
+        # 复用 Matcher 的运算顺序. 局部框几何已按 float32 保存, 从框反解的原点保留这一步舍入.
+        spacing_xyz = voxel_size_xyz[position]
+        grid_origin_xyz = (
+            box_origin_xyz[position] - box_start_zyx[position][::-1] * spacing_xyz
+        )
+        # [区域体素数,3] -> [3], 将完整区域的 ZYX 平均下标转为 XYZ, 加半格得到中心, 再换算成 Å.
+        center_xyz = (
+            grid_origin_xyz + (blob_voxels.mean(axis=0)[::-1] + 0.5) * spacing_xyz
+        )
         candidates.append({
-            "blob_id": int(blob), "centered_box_index": int(centered["centered_box_index"][index]),
-            "center_xyz_A": center_xyz.tolist(), "selected": bool(centered["selected"][index]),
-            "probability_mean": float(blobs["source_probability_mean"][blob]), "identity_scores": None, "foreground_probability": None,
+            "blob_id": int(blob_position), "centered_box_index": int(centered["centered_box_index"][position]),
+            "center_xyz_A": center_xyz.tolist(), "selected": bool(centered["selected"][position]),
+            "probability_mean": float(blobs["source_probability_mean"][blob_position]), "identity_scores": None, "foreground_probability": None,
         })
     return candidates

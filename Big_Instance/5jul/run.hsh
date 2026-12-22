@@ -1,1 +1,11 @@
+#!/usr/bin/env bash
+set -e
+CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+command -v ligandseek >/dev/null || { echo "Activate LigandSeek before rerunning this example." >&2; exit 1; }
+[[ -f prepared/sample.json ]] || { echo "Missing prepared/sample.json" >&2; exit 1; }
+
+# Only this example script replaces its own predictions.
+if [[ -d predictions && ! -L predictions ]]; then
+    rm -rf -- ./predictions
+fi
 ligandseek infer prepared/sample.json --scope wide --find-seed 0 --match-seed 0 --build-seed 0 --k 16 --output predictions

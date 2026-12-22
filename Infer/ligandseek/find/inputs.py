@@ -33,22 +33,25 @@ def mrc_first_sample(path: Path, voxel_xyz):
 def prepare_density(experimental: Path, simulated: Path, destination: Path, convention: str | None = None):
     """把一对用户密度图写为同一受体条件的模型资产. destination 是已创建的单样本密度目录.
 
-    experimental 与 simulated 可为 MRC/map(.gz) 或带同名几何 NPZ 的 NPY. convention 可选 mrc 或 adaligand.
-    缺省时模拟 NPY 表示沿用训练导入规则, 模拟 MRC 表示两张原图都采用 MRC 采样点约定.
+    experimental 与 simulated 可为 MRC/map(.gz) 或带同名几何 NPZ 的 NPY.
+    缺省 adaligand 只对实验 MRC 按训练约定换算原点. 显式 mrc 对两张 MRC 都按首采样点换算网格下角点.
+    两种选择下 NPY 和同名 NPZ 均原样复制.
     输出 exp/sim.npy 为 float32 (1,Z,Y,X). 同名 NPZ 中 origin 是网格下角点, voxel_size 是实际间距, 均为 XYZ (3,) Å.
     """
     import numpy as np
     from adaligand_preprocessing.geometry.mrc import load_map, make_canonical_grid
 
-    convention = convention or ("adaligand" if simulated.suffix.lower() == ".npy" else "mrc")
+    convention = "adaligand" if convention is None else convention
+    if convention not in ("adaligand", "mrc"):
+        raise ValueError("map_convention must be adaligand or mrc")
     for name, source in (("exp", experimental), ("sim", simulated)):
         if source.suffix.lower() == ".npy":
             # 已在模型网格上的 NPY/NPZ 直接复制, 包括浮点几何和原有元数据.
             copyfile(source, destination / f"{name}.npy")
             copyfile(source.with_suffix(".npz"), destination / f"{name}.npz")
             continue
-        legacy_origin = convention == "adaligand" and name == "exp"
-        native = load_map(source, multiply_global_origin=legacy_origin)
+        # AdaLigand 仅读实验图时用体素间距换算头部原点. Chimera 生成的模拟图在头部直接记录 XYZ Å.
+        native = load_map(source, multiply_global_origin=convention == "adaligand" and name == "exp")
         resample = True
         if name == "sim":
             with np.load(destination / "exp.npz", allow_pickle=False) as geometry:
@@ -77,7 +80,7 @@ def prepare_inputs(sample: dict, inputs_root: Path, ccd_directory: Path) -> None
     """在训练使用的实验网格上保存实验密度、对应模拟密度和受体原子表.
 
     输入:
-        - sample: 单样本字典. sample_id 标识其受体条件, 如 "9ter". experimental_map 与 simulated_map 是实验图与对应模拟图, receptor_cif 提供指定受体. 可选 map_convention 为 mrc 或 adaligand, 见 prepare_density.
+        - sample: 单样本字典. sample_id 标识其受体条件, 如 "9ter". experimental_map 与 simulated_map 是实验图与对应模拟图, receptor_cif 提供指定受体. map_convention 默认 adaligand, 可显式设为 mrc.
         - inputs_root: 本次运行的资产目录, 如 find/inputs. 使用小写 sample_id 作为子目录名.
         - ccd_directory: 固定化学组分词典的 RDKit 模板缓存, 如 models/ccd, 用于受体残基的键和原子名.
 
@@ -91,12 +94,14 @@ def prepare_inputs(sample: dict, inputs_root: Path, ccd_directory: Path) -> None
     """
     interpreter = os.environ.get("LIGANDSEEK_PREPARE_PYTHON")
     if interpreter and os.path.abspath(interpreter) != os.path.abspath(sys.executable):
+        convention = sample.get("map_convention")
         subprocess.run([interpreter, "-B", __file__, sample["sample_id"], sample["experimental_map"], sample["receptor_cif"],
-                        sample["simulated_map"], inputs_root, ccd_directory, sample.get("map_convention") or ""], check=True)
+                        sample["simulated_map"], inputs_root, ccd_directory, "adaligand" if convention is None else convention], check=True)
         return
 
     import gemmi
     import numpy as np
+    from adaligand_preprocessing.artifacts.validation import density_pair_errors
     from adaligand_preprocessing.stages.stage_c.pipeline import category_rows, optional_category_rows, selected_atom_rows, split_candidate_atoms
     from adaligand_preprocessing.stages.stage_c.receptor import build_receptor_arrays
 
@@ -122,6 +127,18 @@ def prepare_inputs(sample: dict, inputs_root: Path, ccd_directory: Path) -> None
     np.savez_compressed(receptor / "receptor_tokens.npz", **tokens)
 
     prepare_density(Path(sample["experimental_map"]), Path(sample["simulated_map"]), density, sample.get("map_convention"))
+    # Find 可直接读取外部样本. 将 NPY 的 (1,Z,Y,X) 密度和 NPZ 的 (3,) XYZ 几何交给 AdaLigand 的同一对图校验.
+    maps = {}
+    for name in ("exp", "sim"):
+        with np.load(density / f"{name}.npz", allow_pickle=False) as geometry:
+            maps[name] = {
+                "grid": np.load(density / f"{name}.npy", mmap_mode="r", allow_pickle=False),
+                "origin": geometry["origin"], "voxel_size": geometry["voxel_size"],
+            }
+    # tokens["coords"] 为 (N,3) 受体重原子世界 XYZ 坐标, 单位 Å. 校验两张图的内容、网格及受体空间范围.
+    errors = density_pair_errors(maps["exp"], maps["sim"], tokens["coords"])
+    if errors:
+        raise ValueError(f"{sample_id}: {errors}")
 
 
 if __name__ == "__main__":

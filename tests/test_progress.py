@@ -28,13 +28,12 @@ class ProgressTests(unittest.TestCase):
         self.candidates = self.root / "find.json"
         blobs = [dict(blob_id=i, selected=True, probability_mean=1, identity_scores=[1],
                       center_xyz_A=[0, 0, 0], foreground_probability=1) for i in range(3)]
-        self.candidates.write_text(json.dumps({"candidates": blobs}))
+        self.candidates.write_text(json.dumps({"identity_smiles": ["CC"], "candidates": blobs}))
         self.stdout, self.stderr = StringIO(), StringIO()
         stack = ExitStack()
         self.addCleanup(stack.close)
         for context in (redirect_stdout(self.stdout), redirect_stderr(self.stderr),
                         patch.dict(os.environ, LIGANDSEEK_MODELS="models", LIGANDSEEK_QUIET="0"),
-                        patch("ligandseek.pipeline.normalize_identities", return_value=[]),
                         patch("ligandseek_prepare.prepare_sample", return_value=self.sample)):
             stack.enter_context(context)
         os.environ.pop("LIGANDSEEK_CPU", None)
@@ -70,21 +69,98 @@ class ProgressTests(unittest.TestCase):
         self.assertIn("[2/2] Match", self.stderr.getvalue())
         self.assertNotIn("Build", self.stderr.getvalue())
         before = {p.name: p.read_bytes() for p in self.output.iterdir()}
+        self.output.rename(self.root / "first")
         self.stderr.truncate(0)
         self.stderr.seek(0)
         self.cli("infer", "--until", "match", "--quiet")
         self.assertEqual(self.stderr.getvalue(), "")
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.output.iterdir()})
 
+    def test_existing_output_is_preserved(self):
+        """空目录、未完成的运行和完整结果都不能被复跑覆盖."""
+        self.output.mkdir()
+        with self.assertRaises(FileExistsError):
+            self.cli("infer")
+        self.assertEqual(list(self.output.iterdir()), [])
+        (self.output / "run.json").write_bytes(b"{}")
+        (self.output / "notes.txt").write_bytes(b"keep")
+        for command in ("infer", "plan", "build"):
+            with self.subTest(command=command), self.assertRaises(FileExistsError):
+                self.cli(command)
+            self.assertEqual({p.name: p.read_bytes() for p in self.output.iterdir()},
+                             {"run.json": b"{}", "notes.txt": b"keep"})
+        self.execute.assert_not_called()
+
+        self.output = self.root / "complete"
+        self.cli("run")
+        results = self.output / "predictions"
+        before = {p.name: p.read_bytes() for p in results.iterdir()}
+        with self.assertRaises(FileExistsError):
+            self.cli("run")
+        self.assertEqual(before, {p.name: p.read_bytes() for p in results.iterdir()})
+
     def test_plan_and_empty_build(self):
         self.cli("plan")
         self.assertIn("[1/1] Plan", self.stderr.getvalue())
         self.assertIn("Planned docking requests: 3", self.stderr.getvalue())
+        self.output = self.root / "build"
         self.cli("build", "--k", "0")
         self.assertIn("[1/1] Build", self.stderr.getvalue())
         self.assertIn("Skipping docking", self.stderr.getvalue())
         self.assertNotIn("0/0", self.stderr.getvalue())
         self.execute.assert_not_called()
+
+    def test_site_docking(self):
+        """两条同坐标 Site 与三个 Blob 共用预算, 同号时保留两套请求."""
+        edits = self.root / "decisions.json"
+        site = dict(center_xyz_A=[1.5, 2, -3], smiles="CC")
+        edits.write_text(json.dumps([site, dict(site, seed=17)]))
+        options = ["--decisions", str(edits), "--build-seed", "9"]
+        for command in ("plan", "build"):
+            self.output = self.root / f"sites-{command}"
+            main([command, str(self.sample), "--output", str(self.output), *options])
+            plan = json.loads((self.output / "plan.json").read_text())["candidates"]
+            self.assertEqual([item["site_id"] for item in plan], [0, 1])
+            self.assertEqual([item["sampling_seed"] for item in plan], [9, 17])
+        self.assertEqual(self.execute.call_count, 1)
+        self.assertEqual(self.execute.call_args.args[0], "build")
+
+        saved = (self.output / "plan.json").read_bytes()
+        for invalid in (dict(site, center_xyz_A=[1, 2]), dict(site, action="skip"), dict(site, blob_id=1)):
+            edits.write_text(json.dumps([invalid]))
+            with self.assertRaisesRegex(ValueError, "center_xyz_A"):
+                main(["plan", str(self.sample), "--output", str(self.output), *options])
+        edits.write_text(json.dumps([site, {"blob_id": 2, "action": "skip"}, dict(site, seed=17)]))
+        with self.assertRaisesRegex(ValueError, "--candidates"):
+            main(["build", str(self.sample), "--output", str(self.output), *options])
+        self.assertEqual((self.output / "plan.json").read_bytes(), saved)
+        for command in ("plan", "build", "infer"):
+            self.output = self.root / f"mixed-{command}"
+            self.cli(command, *options, "--k", "3", "--seed", "42")
+            plan = json.loads((self.output / "plan.json").read_text())["candidates"]
+            self.assertEqual([item["sampling_seed"] for item in plan], [42, 17, 42, None, None])
+            self.assertEqual(plan[3]["reason"], "budget_exhausted")
+            self.assertEqual(plan[4]["reason"], "manual_skip")
+        requests = self.execute.call_args.args[2]
+        self.assertEqual([r.get("site_id") for r in requests], [0, 1, None])
+        self.assertEqual(requests[2]["blob_id"], 0)
+        self.output = self.root / "limited"
+        self.cli("plan", *options, "--k", "1")
+        self.assertEqual(json.loads((self.output / "plan.json").read_text())["candidates"][1]["reason"],
+                         "budget_exhausted")
+
+    def test_decisions_before_output(self):
+        """重复编号在启动任何模型前报错. 分步运行不能把所用 Find 结果一起删除."""
+        edits = self.root / "decisions.json"
+        edits.write_text(json.dumps([{"blob_id": 0}] * 2))
+        with self.assertRaisesRegex(ValueError, "Duplicate blob_id"):
+            self.cli("infer", "--decisions", str(edits))
+        self.execute.assert_not_called()
+        self.cli("infer", "--until", "find")
+        self.candidates = self.output / "find.json"
+        with self.assertRaises(FileExistsError):
+            self.cli("build")
+        self.assertTrue(self.candidates.is_file())
 
     def test_quiet_keeps_original_output(self):
         def prepare(*args):
@@ -97,8 +173,9 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(self.stdout.getvalue(), "working directory\n")
         self.assertEqual(self.stderr.getvalue(), "original warning\n")
         for cmd in ("prepare", "infer", "build", "plan", "run"):
+            self.output = self.root / cmd
             self.cli(cmd, "--quiet")
-        run_sample(self.sample, self.output, models=self.root, until="find")
+        run_sample(self.sample, self.root / "direct", models=self.root, until="find")
         self.assertEqual(self.stderr.getvalue(), "original warning\n")
 
     def test_failure_propagates(self):

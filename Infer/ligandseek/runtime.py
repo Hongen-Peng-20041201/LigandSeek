@@ -19,8 +19,8 @@ def execute(stage: str, sample: dict, candidates: list[dict], models: Path, dire
     每个子进程仅持有本阶段模型, 退出后释放显存.
 
     - stage: 阶段名, 如 "build". 
-    - sample: sample_date 即 sample.json 的路径 / 数据; 含样本身份、实验图、受体及候选身份.
-    - candidates: Find 使用空列表, Match 接收 Find 区域, Build 接收实际计划中的逐 blob 身份、种子和预测中心.
+    - sample: sample.json 的数据; 含样本身份、实验图、受体及候选身份.
+    - candidates: Find 使用空列表, Match 接收 Find 区域, Build 接收实际计划中的逐请求身份、种子和世界中心.
     - models: 固定模型资产根, 其中 libraries 下的科学源码随资产一同迁移.
     - directory: Find 和 Match 使用本次 find 目录, Build 使用 build 目录. seed 是 Find 或 Match 种子, Build 使用请求自身的 sampling_seed.
 
