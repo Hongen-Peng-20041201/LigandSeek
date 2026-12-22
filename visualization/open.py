@@ -1,8 +1,9 @@
-"""在新的 ChimeraX 窗口打开本文件. 只需要同目录的清单和样本副本."""
+"""在新的 ChimeraX 窗口打开本文件. 同时读取同目录的 bench.py、清单和样本副本."""
 
 from io import StringIO
 import json
 from pathlib import Path
+from runpy import run_path
 import re
 from time import monotonic
 
@@ -41,7 +42,7 @@ def add_sticks(structure, parent, name, color, visible):
     structure.display = visible
 
 
-def identity_window(rows, switch, parent):
+def identity_window(rows, switch, parent, bench):
     """Keep the Qt window local to this launch. Only native models go into a saved session."""
     from Qt.QtCore import Qt, QPoint
     from Qt.QtWidgets import (QApplication, QDialog, QLabel, QLineEdit, QPushButton,
@@ -54,6 +55,10 @@ def identity_window(rows, switch, parent):
     dialog.setWindowTitle("Ligand identities")
     dialog.setObjectName("LigandSeekIdentities")
     layout = QVBoxLayout(dialog)
+    # 工作台是本次会话的独立窗口. 关闭后仍可从身份表重新打开.
+    edit = QPushButton("Open docking workbench…")
+    edit.clicked.connect(bench.show)
+    layout.addWidget(edit)
     source = next((r["source"] for r in rows if r["source"] != "manual"), "manual")
     layout.addWidget(QLabel(f"Input order: {source}    ·    M = manual assignment" if
                             any(r["source"] == "manual" for r in rows) else f"Input order: {source}"))
@@ -95,7 +100,7 @@ def identity_window(rows, switch, parent):
         table.setRowHeight(i, max(field.sizeHint().height() + 24, button.sizeHint().height() + 8))
     area = main.graphicsArea()
     dialog.setFixedWidth(min(560, max(360, area.width() - 32)))
-    dialog.resize(dialog.width(), min(410, table.verticalHeader().length() + 100))
+    dialog.resize(dialog.width(), min(410, table.verticalHeader().length() + 145))
     dialog.move(area.mapToGlobal(QPoint(16, 34)))
 
     def update(trigger, model):
@@ -151,14 +156,14 @@ def add_labels(parent, rows):
 
     labels = group("Match labels" if scene["blobs"] else "Build labels", parent)
     labels.display = False
-    groups = categories(labels, rows) if scene["blobs"] else None
+    groups = categories(labels, scene["blobs"]) if scene["blobs"] else None
     # Scale text to the fitted scene so a dense overview stays legible at different display DPIs.
     view = session.main_view
-    height = 0.016 * min(view.window_size) * view.pixel_size()
+    height = min(12, 0.013 * min(view.window_size)) * view.pixel_size()
     placed = []
     for row in rows:
-        owner = groups[row["selected"] is True] if groups else labels
-        anchor = group("Blob " + row["label"], owner)
+        owner = groups[row["selected"] is True] if groups and "selected" in row else labels
+        anchor = group(("Site " if row.get("kind") == "site" else "Blob ") + row["label"], owner)
         # A translated, geometry-free model anchors native 3D text without adding atoms.
         anchor.position = translation(row["center"])
         settings = dict(text=row["label"], size=32, height=height, offset=label_offset(view, row, height, placed),
@@ -254,7 +259,7 @@ if scene["poses"]:
     title = "Predicted poses (known site)" if scene["known_site"] else "Predicted poses"
     poses = group(title, None)
     for request in scene["poses"]:
-        parent = group(f"Blob {request['id']} · {request['name']}", poses)
+        parent = group(f"{request['kind'].title()} {request['id']} · {request['name']}", poses)
         # 按物理记录截取原 SDF, 保留 RDKit 写出的首行空标题. 不重新构象化或对齐.
         text = (folder / request["sdf"]).read_text(encoding="utf-8")
         records = re.split(r"^\$\$\$\$[ \t]*\n?", text, flags=re.MULTILINE)
@@ -291,10 +296,14 @@ if scene["blobs"]:
 session.main_view.view_all(pad=0.04)
 identities = group("Ligand identities", None)
 inputs = group("Input ligands", identities)
-rows = [r for r in (scene["blobs"] or scene["poses"]) if r["label"] and r["center"] is not None]
+# 混合运行分别保留两种编号. 原有已知位点样例只有构象, 无 Find 掩膜.
+centers = scene["blobs"] or [r for r in scene["poses"] if r["kind"] == "blob"]
+centers = centers + [dict(r, kind="site") for r in scene["sites"]]
+rows = [r for r in centers if r.get("label") and r["center"] is not None]
 if rows:
     add_labels(identities, rows)
 if session.ui.is_gui:
     session.update_loop.update_graphics_now()
-    identity_window(scene["identities"], inputs, identities)
+    bench = run_path(str(folder / "bench.py"))["DockingBench"](session, volume, scene)
+    identity_window(scene["identities"], inputs, identities, bench)
 session.logger.info(f"LigandSeek: scene ready in {monotonic() - started:.1f} s")
