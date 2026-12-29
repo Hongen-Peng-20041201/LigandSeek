@@ -9,13 +9,15 @@ import subprocess
 import sys
 import time
 
+from ligandseek import DEFAULT_MAP_CONVENTION
+
 
 def prepare_receptor(raw: dict, experiment: Path, base: Path, output: Path) -> dict:
     """沿用用户提供的受体或调用 CryoAtom2 生成最终受体.
 
     - raw: 单样本输入. receptor_cif 优先, receptor_source 可注明已生成的 ca2 受体. protein_fasta、rna_fasta、dna_fasta 分别指定三种序列文件.
     - experiment: 原始实验图 MRC/map 或 gzip 路径, 处于 receptor_cif 的世界 XYZ 坐标系.
-    - raw["map_convention"]: 缺省 adaligand 保留原始 MRC 头交给 CryoAtom2. 显式 mrc 时只在副本中把非零首采样点坐标换算为体素单位.
+    - raw["map_convention"]: 缺省 mrc 只在副本中把非零首采样点坐标换算为体素单位. 显式 adaligand 保留原始 MRC 头交给 CryoAtom2.
     - base: raw.json 所在目录, 用于解析相对输入路径.
     - output: 写入 receptor.cif. 调用 CryoAtom2 时还保存 cryoatom2.log, 包含完整 stdout 和 stderr.
     - 返回值: source 为 ca2 或 deposited, mode 为 supplied、with_sequences 或 without_sequences, sequences 为种类到 FASTA 路径的映射, command 为本次实际参数列表或 None, version 为实际 CryoAtom2 版本或 None, input_cif 是提供的受体路径或 None.
@@ -39,12 +41,12 @@ def prepare_receptor(raw: dict, experiment: Path, base: Path, output: Path) -> d
         native = work / "experiment.mrc"
         with gzip.open(experiment, "rb") as compressed, native.open("wb") as unpacked:
             shutil.copyfileobj(compressed, unpacked)
-    if raw.get("map_convention", "adaligand") == "mrc":
+    if raw.get("map_convention", DEFAULT_MAP_CONVENTION) == "mrc":
         # CA2 2.1.1 会将 ORIGIN 与按轴重排的 NSTART 相加再乘以体素间距. 标准 MRC 的非零 ORIGIN 本身已是首采样点的 XYZ Å.
         with mrcfile.open(native, header_only=True) as handle:
             origin = np.array([handle.header.origin.x, handle.header.origin.y, handle.header.origin.z])
             spacing = np.array([handle.voxel_size.x, handle.voxel_size.y, handle.voxel_size.z])
-        if np.any(origin):
+        if np.any(origin): # 只有 ORIGIN 非零时(一般都是0), 才会执行这项额外的文件头改写。
             if native == experiment:
                 native = work / "experiment.mrc"
                 shutil.copyfile(experiment, native)

@@ -9,12 +9,14 @@ from pathlib import Path
 import re
 import shutil
 
+from ligandseek import DEFAULT_MAP_CONVENTION
+
 
 def prepare_density(raw: dict, experiment: Path, receptor: Path, base: Path, output: Path) -> dict:
     """使用 AdaLigand 的 Fourier 重采样与 Chimera Classic 的 molmap onGrid.
 
     - raw: 原始输入参数. resolution 单位 Å, emdb_metadata、rcsb_metadata 指向同一实验的元数据 JSON.
-    - raw["map_convention"]: 缺省 adaligand 沿用训练时的原点换算. 显式 mrc 时以首采样点减去半个重采样后的体素得到网格下角点.
+    - raw["map_convention"]: 缺省 mrc 以首采样点减去半个重采样后的体素得到网格下角点. 显式 adaligand 沿用训练时的原点换算.
     - experiment: 实验密度 MRC/map(.gz) 的路径.
     - receptor: 同一世界 XYZ 坐标系中的受体 mmCIF. 用聚合物重原子检查实验图边界, 用 ATOM 重原子生成模拟图.
     - base: raw.json 所在目录, 用于解析元数据相对路径.
@@ -60,7 +62,7 @@ def prepare_density(raw: dict, experiment: Path, receptor: Path, base: Path, out
     if resolution is None:
         resolution, source = 3.0, "default"
 
-    convention = raw.get("map_convention", "adaligand")
+    convention = raw.get("map_convention", DEFAULT_MAP_CONVENTION)
     # 原始密度按 ZYX 排列. Fourier 重采样以 1 Å 为目标, 三轴实际间距以输出网格为准.
     native = load_map(experiment, multiply_global_origin=convention == "adaligand")
     grid = make_canonical_grid(native, target_voxel_size=1.0)

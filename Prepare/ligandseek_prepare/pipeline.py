@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 
-from ligandseek import progress
+from ligandseek import DEFAULT_MAP_CONVENTION, progress
 
 
 def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
@@ -21,7 +21,7 @@ def prepare_sample(raw: Path, models: Path, output: Path) -> Path:
         - sample_id: 小写样本标识, 如 "9bjj".
         - receptor_source: 受体来源, "ca2" 或 "deposited".
         - receptor_cif: 受体文件 receptor.cif, 世界 XYZ 坐标, 单位 Å.
-        - map_convention: 实验图原点约定, 缺省为 "adaligand", 也可显式指定 "mrc".
+        - map_convention: 实验图原点约定, 缺省为 "mrc", 也可显式指定 "adaligand".
         - experimental_map: 实验密度 exp.npy, float32 (1,Z,Y,X), 单通道, 后三轴分别是 Z、Y、X 方向的体素数.
         - simulated_map: 模拟密度 sim.npy, 与实验密度形状及网格相同. 两图同名 NPZ 的几何字段见 prepare_density.
         - identities: I 个不同的非空模型字符串按升序排列.
@@ -72,7 +72,7 @@ def assemble_sample(raw_path: Path, models: Path, output: Path) -> None:
     from ligandseek.pipeline import read_json, write_json
 
     raw = read_json(raw_path)
-    if raw.get("map_convention", "adaligand") not in ("adaligand", "mrc"):
+    if raw.get("map_convention", DEFAULT_MAP_CONVENTION) not in ("adaligand", "mrc"):
         raise ValueError("map_convention must be adaligand or mrc")
     experiment = (raw_path.parent / raw["experimental_map"]).resolve()
     sample_id = str(raw.get("sample_id", experiment.name.split(".")[0])).lower()

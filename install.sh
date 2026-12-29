@@ -41,7 +41,7 @@ prefix=$(cd "$prefix" && pwd)
 printf 'Installing LigandSeek in %s\n' "$prefix" >&2
 exec 9>"$prefix/.install.lock"
 flock -x 9
-release=v1.0.0
+release=v1.2.0
 base_url="https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/$release"
 cache="$prefix/downloads/$release"
 models="$prefix/models"

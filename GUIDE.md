@@ -20,9 +20,8 @@ My_tasks/task_1/
 
 ### Download the 9BJJ example files
 
-For the exact archived inputs, download [9bjj.tar.gz](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.1.0/9bjj.tar.gz) and copy only `raw/` and optionally `reference/` into the new task directory. The archive already contains the manifest shown below.
 
-You can also download the files individually and save them under the following names.
+To start a new task with the default settings, you can download the files individually and save them under the following names.
 
 | Download | Save as |
 | --- | --- |
@@ -30,18 +29,16 @@ You can also download the files individually and save them under the following n
 | [Protein sequences from RCSB PDB](https://www.rcsb.org/fasta/entry/9BJJ) | `raw/protein.fasta` |
 | [Optional reference structure from RCSB PDB](https://files.rcsb.org/download/9BJJ.cif) | `reference/reference.cif` |
 
-The RCSB FASTA download can differ from the archived file in header text and sequence order.
 
 ### Write `raw/raw.json`
 
-If you downloaded the files individually, save this manifest as `raw/raw.json`.
+Create raw/raw.json with the following contents.
 
 ```json
 {
   "sample_id": "9bjj",
   "experimental_map": "emd_44634.map.gz",
   "protein_fasta": "protein.fasta",
-  "map_convention": "adaligand",
   "resolution": 3.06,
   "smiles": [
     "[H]OC1([H])C([H])(n2c([H])nc3c(N([H])[H])nc([H])nc32)OC([H])(C([H])([H])OP(=O)(O[H])OP(=O)(O[H])OP(=O)(O[H])O[H])C1([H])O[H]",
@@ -53,7 +50,7 @@ If you downloaded the files individually, save this manifest as `raw/raw.json`.
 
 The candidate order is **ATP**, **A1AP0** (inhibitor MM017) and **Mg²⁺**. The default `wide` scope scores all three and excludes ions from automatic docking.
 
-This manifest was reconstructed from the original 9BJJ inputs. Keep `"map_convention": "adaligand"` and the 3.06 Å resolution for this example. For your own data, change the sample ID, file names, resolution and SMILES. The default is `adaligand`. Set `"map_convention": "mrc"` for the alternative map origin.
+For your own data, change the sample ID, file names, resolution and SMILES.
 
 Paths in `raw.json` are relative to that file. Choose one receptor mode.
 
@@ -89,7 +86,7 @@ ligandseek infer prepared/sample.json --k 11 --output predictions
 
 Find locates regions, Match scores candidate identities, and the docking plan selects up to 11 requests for Build to generate ranked poses. Reuse `prepared/sample.json` to repeat inference without repeating preparation.
 
-**The output directory must be new.** If `predictions/` already exists, move it aside or use a new name such as `--output predictions-2`. To rerun the historical 9BJJ example with the original prepared inputs and Build seed `43200000`, use [its supplied script](Big_Instance/README.md#rerunning-an-example), which deletes the example’s previous `predictions/`. The tutorial uses the default Build seed `0`.
+**The output directory must be new.** If `predictions/` already exists, move it aside or use a new name such as `--output predictions-2`. To rerun the historical 9BJJ example with the original prepared inputs and Build seed `43200000`, use [its supplied script](Big_Instance/README.md#rerunning-an-example), which deletes the example’s previous `predictions/`. The tutorial uses the default Build seed `43200000`.
 
 ### One-command alternative
 

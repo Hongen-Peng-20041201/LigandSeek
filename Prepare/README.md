@@ -7,7 +7,7 @@ ligandseek prepare raw/raw.json --output prepared
 ligandseek infer prepared/sample.json --output predictions
 ```
 
-Prepare copies the supplied receptor or builds one with CryoAtom2. It places the experimental map and simulated receptor density on a common grid. The default `adaligand` convention follows training. Set `"map_convention": "mrc"` in `raw/raw.json` to interpret a nonzero map origin as the first sample point in ångströms.
+Prepare copies the supplied receptor or builds one with CryoAtom2. It places the experimental map and simulated receptor density on a common grid.
 
 Prepare converts each distinct input SMILES once and sends the sorted, unique nonempty results to SMI-TED. The [prepared files](INPUTS.md) preserve the input order and link each original string to its model identity. Move the entire `prepared/` directory to reuse `sample.json` elsewhere.
 

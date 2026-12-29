@@ -4,14 +4,7 @@
 
 Read `inputs.py` for map and receptor preparation, then `find()` in `__init__.py` for the whole-map scan, local inference, Gaussian scoring and center calculation.
 
-## Map coordinates
-
-Set `map_convention` in `raw.json` for Prepare or in `sample.json` when supplying MRC maps directly.
-
-- `adaligand` (default) follows the training code. For an experimental MRC, it adds the axis-adjusted start indices to the header origin and multiplies by the original voxel spacing. Chimera receives the resampled grid origin. A simulated MRC already uses ångströms.
-- `mrc` treats a nonzero header origin as the first sample point in ångströms. With a zero origin, the start indices and voxel spacing determine that point. Find accounts for padding, then subtracts half a resampled voxel to obtain the grid corner.
-
-For either setting, Find copies an existing `.npy` density array and its matching `.npz` metadata unchanged. The AdaLigand checks verify that both volumes contain three-dimensional density, share the same grid and overlap the receptor bounding box.
+Find copies each supplied `.npy` density array and its matching `.npz` metadata unchanged. It checks that both volumes are three-dimensional, share the same grid and overlap the receptor bounding box.
 
 ## Find outputs
 

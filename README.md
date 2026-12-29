@@ -44,13 +44,13 @@ Repeat the `source` command in each new shell.
 
 ## Run an example
 
-The [v1.1.0 release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.1.0) provides seven examples and `SHA256SUMS`. The installer still uses the [v1.0.0 model files](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.0.0).
+The [v1.2.0 release](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.2.0) includes the model files, four [large examples](Big_Instance/README.md) and `SHA256SUMS`.
 
 Start with 9PXM. From the repository root, download and extract the archive.
 
 ```bash
 cd Big_Instance/9pxm
-curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.1.0/9pxm.tar.gz
+curl -fLO https://github.com/Hongen-Peng-20041201/LigandSeek/releases/download/v1.2.0/9pxm.tar.gz
 tar -xzf 9pxm.tar.gz
 ```
 
@@ -62,7 +62,7 @@ bash run.hsh
 
 To limit the example to 8 logical CPUs, use `LIGANDSEEK_CPU=8 bash run.hsh`. For a direct command, add `--cpu 8`. See [CPU limits](ADVANCED_GUIDE.md#cpu-limits) for cluster settings.
 
-To inspect the results, [export a portable folder and open `open.py` in ChimeraX](visualization/README.md). See the [large examples](Big_Instance/README.md) for 5JUL, 9K5E and 9BJJ or the [findings](Findings/README.md) for 5JZC, 8PQV and 9OUL.
+To inspect the results, [export a portable folder and open `open.py` in ChimeraX](visualization/README.md). See the [large examples](Big_Instance/README.md) for 5JUL, 9K5E and 9BJJ.
 
 ## Use your own map
 

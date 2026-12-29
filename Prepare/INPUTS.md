@@ -22,7 +22,7 @@ prepared/
 
 ### `sample.json`
 
-This synthetic example uses the input list `["OCC", "CC", "CCO", " "]`. It illustrates a missing embedding for `CC`.
+This excerpt from a synthetic sample uses the input list `["OCC", "CC", "CCO", " "]`. It illustrates a missing embedding for `CC`.
 
 ```json
 {
@@ -31,7 +31,6 @@ This synthetic example uses the input list `["OCC", "CC", "CCO", " "]`. It illus
   "simulated_map": "sim.npy",
   "receptor_cif": "receptor.cif",
   "receptor_source": "ca2",
-  "map_convention": "adaligand",
   "identities": [
     {"smiles": "CC", "embedding": null},
     {"smiles": "CCO", "embedding": "smi_ted_289m/demo/candidate_1.npz"}
@@ -76,7 +75,7 @@ Both float32 arrays have shape `(1, Z, Y, X)`. The first axis is a single densit
 
 ### `exp.npz` and `sim.npz`
 
-The two grids share four fields. `map_convention` records whether Prepare used the training convention (`adaligand`, the default) or the explicitly requested `mrc` convention.
+The two grids share the following four fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -94,7 +93,7 @@ The center of voxel `[2,4,6]` in ZYX order is `origin + [6.5,4.5,2.5] * voxel_si
 `input`, `experimental_map`, `models` and `smi_ted_model` record the original paths. `smiles_inputs` repeats the input mapping in `sample.json`.
 
 - `receptor` records `source`, `mode`, `input_cif`, the `sequences` file paths, `command` and `version`. A CryoAtom2 run also records `elapsed_seconds`.
-- `density` records the simulation `resolution` in Å, `resolution_source`, `map_convention`, the Chimera version (`chimera`) and the number of receptor heavy atoms used (`atom_count`).
+- `density` records the simulation `resolution` in Å, `resolution_source`, the Chimera version (`chimera`) and the number of receptor heavy atoms used (`atom_count`).
 
 ### `smi_ted_289m/<sample_id>/results.jsonl`
 

@@ -50,7 +50,7 @@ High confidence refers to the region detected by Find. It says nothing about the
 - **`Blob 0 · L1(FAD)`** means input 1 with CCD ID FAD. Find blobs show the Match assignment when available. Predicted poses show the ligand actually used for docking.
 - **`L1`, `L2`, …** follow the original SMILES order recorded during preparation. Invalid inputs retain their numbers. `L1/L2` means two inputs resolve to the same identity. Without a preparation record, the table uses `sample.json` order and names that source.
 - **`M1`, `M2`, …** identify new ligands supplied manually. An arrow shows a manual choice in the plan, including a specific input for a shared model identity. Check Build and Result for actual submissions. A **Build** label alone indicates docking without a recorded Match assignment.
-- For known sites such as 9OUL, look under **Predicted poses (known site)** and **Build labels**. The blob number identifies the supplied site.
+- For known sites, look under **Predicted poses (known site)** and **Build labels**. The blob number identifies the supplied site.
 
 Open `ligand_identities.tsv` to review each decision. A row identifies either a Find region (`blob_id`) or an independent center (`site_id`). Blob 0 and Site 0 are separate requests. `center_xyz_A` uses world XYZ coordinates in ångströms. `chosen_smiles` records the planned choice. A submitted request also has a Build `status`. `stereo` records the run setting and `stereo_source` reports how the scorer chose a template when available.
 

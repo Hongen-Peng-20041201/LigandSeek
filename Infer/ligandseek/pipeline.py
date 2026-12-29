@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import progress
+from . import DEFAULT_BUILD_SEED, progress
 from .identity import arrange_identities
 from .runtime import execute
 from .selection import matched_smiles, plan_docking
@@ -36,7 +36,7 @@ def run_sample(
     sample: Path, output: Path, *, command: str = "infer", models: Path | None = None,
     candidates: Path | None = None, until: str = "build", scope: str = "wide",
     k: int | None = None, foreground_threshold: float | None = None, decisions: Path | None = None,
-    reference: Path | None = None, find_seed: int = 0, match_seed: int = 0, build_seed: int = 0,
+    reference: Path | None = None, find_seed: int = 0, match_seed: int = 0, build_seed: int = DEFAULT_BUILD_SEED,
     seed: int | None = None, stereo: bool = True,
 ) -> None:
     """
@@ -48,9 +48,9 @@ def run_sample(
             - experimental_map: 实验密度图路径, 体素按 ZYX 编号.
             - receptor_cif: 含所选受体的 mmCIF, 世界坐标单位 Å. prepare_inputs 提取受体原子, 也可读取含配体的完整复合物.
             - simulated_map: 相同受体在实验网格上的模拟密度路径.
-            - map_convention: MRC 原点约定, 默认 adaligand. NPY 和配套 NPZ 沿用已保存的几何.
+            - map_convention: MRC 原点约定, 默认 mrc. NPY 和配套 NPZ 沿用已保存的几何.
             - identities: 候选身份列表. 精确 prepared SMILES 相同的输入共享身份下标. 每种身份可带 type_tag 和 SMI-TED embedding 文件路径.
-            - smiles_inputs: 可选的原始输入列表. 样本中没有该字段时才读取同级 prepare.json 的同名列表.
+            - smiles_inputs: 可选的原始输入列表, 按用户输入顺序保存原文与模型身份的对应关系.
                 - input_smiles: 用户原文, 如 "OCC", 保留显式立体信息供 Build 评分.
                 - identity_index: identities 的零基下标, 如指向 "CCO" 的位置. 无对应身份时为 None.
         - seed: 指定后覆盖各阶段基础种子, 每个请求独立重置. 人工决定的 seed 优先.
@@ -67,7 +67,7 @@ def run_sample(
         - reference: Path 或 None, narrow 可选的参考身份类别、实例资格与归属.
         - find_seed: Find 种子, 如 7.
         - match_seed: Match 种子, 如 11.
-        - build_seed: Build 基础种子, 如 23. decisions 可覆盖单个区域的种子.
+        - build_seed: Build 基础种子, 默认 43200000. decisions 可覆盖单个区域的种子.
 
     输出文件:
         - run.json: 运行参数和输入次序, JSON 字典.

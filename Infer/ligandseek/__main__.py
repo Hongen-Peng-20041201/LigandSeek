@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from . import progress
+from . import DEFAULT_BUILD_SEED, progress
 from .cpu import limit_cpus
 from .pipeline import run_sample
 
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument("--scope", choices=("wide", "narrow", "all"), default="wide")
         command.add_argument("--seed", type=int, help="统一 Find、Match 及每次 Build 的种子，单条决定中的 seed 优先")
         command.add_argument("--no-stereo", action="store_false", dest="stereo", help="关闭 Build 对显式立体标记的评分")
-        command.add_argument("--build-seed", type=int, default=0)
+        command.add_argument("--build-seed", type=int, default=DEFAULT_BUILD_SEED)
         command.add_argument("--foreground-threshold", type=float, help="可选前景概率阈值")
         command.add_argument("--decisions", type=Path, help="指定区域操作或独立 XYZ 位点、SMILES 和可选的单请求种子")
         command.add_argument("--reference", type=Path, help="窄范围可用的实例归属与资格 JSON")

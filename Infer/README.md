@@ -15,7 +15,6 @@ For step-by-step usage, see the [user guide](https://github.com/Hongen-Peng-2004
 | `simulated_map` | Path to the simulated receptor density on the same grid (`sim.npy` + `sim.npz`). |
 | `receptor_cif` | Path to the receptor structure in mmCIF format in the map's world XYZ coordinates (Å). |
 | `receptor_source` | Selects the calibration for `"ca2"` (a CryoAtom2 receptor) or `"deposited"`. |
-| `map_convention` | Raw maps default to `"adaligand"`. Set `"mrc"` to treat a nonzero origin as the first sample point in Å. Saved NPY/NPZ grids retain their geometry. |
 | `identities` | Ordered list of candidate ligand records, each containing `smiles`, optional `embedding` (path to `.npz`/`.npy` or `null`), and optional `ccd_id` / `type_tag`. |
 | `smiles_inputs` | Optional list in the original input order. Each `input_smiles` preserves the user's text. The zero-based `identity_index` points into `identities` or is `null` if no identity exists. |
 
@@ -23,7 +22,7 @@ Match and Build use the exact prepared strings. Infer sorts the unique strings i
 
 ## Stage summary files
 
-**Choose a new output directory for each run.** `infer`, `plan` and `build` stop if `--output` already exists, even if it is empty or contains an interrupted run. The seven bundled `run.hsh` scripts explicitly clear their own `predictions/` before invoking the CLI.
+**Choose a new output directory for each run.** `infer`, `plan` and `build` stop if `--output` already exists, even if it is empty or contains an interrupted run. Each of the four `Big_Instance` examples includes a `run.hsh` script that clears its own `predictions/` before invoking the CLI.
 
 The four prediction files share `sample_id` and the ordered `identity_smiles` list. Use Find's integer `blob_id` to connect a region across stages.
 
@@ -81,7 +80,7 @@ A `--decisions` file contains one JSON array. Use each `blob_id` from `find.json
 
 ## Sampling and ranking
 
-Use `--seed 42` on `run`, `infer`, `plan` or `build` to set a common seed for every stage that runs and each planned Build request. A seed in `decisions.json` takes precedence for that request. Otherwise, without `--seed`, Build adds the Blob or Site ID to the Build seed modulo 2^32. CryoAtom2 uses its own defaults.
+Use `--seed 42` on `run`, `infer`, `plan` or `build` to set a common seed for every stage that runs and each planned Build request. A seed in `decisions.json` takes precedence for that request. Otherwise, without `--seed`, Build adds the Blob or Site ID to the Build seed (default `43200000`) modulo 2^32. CryoAtom2 uses its own defaults.
 
 Build checks explicit stereochemistry during ranking. For a manual identity it uses the specified input string. For an automatic choice it checks the original strings linked to that identity. Reference coordinates never supply a stereo template. This check changes the score only after sampling.
 

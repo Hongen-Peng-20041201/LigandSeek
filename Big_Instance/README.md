@@ -4,7 +4,7 @@
 
 ## Available examples
 
-All archives are hosted on the [v1.1.0 release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.1.0). Extract each archive inside its corresponding `Big_Instance/<id>/` directory.
+All archives are hosted on the [v1.2.0 release page](https://github.com/Hongen-Peng-20041201/LigandSeek/releases/tag/v1.2.0). Extract each archive inside its corresponding `Big_Instance/<id>/` directory.
 
 | Directory | Archive | Notes |
 | --- | --- | --- |

@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from shutil import copyfile
 
+from ligandseek import DEFAULT_MAP_CONVENTION
+
 
 def mrc_first_sample(path: Path, voxel_xyz):
     """读正交实空间 MRC 首个密度采样点的世界 XYZ 坐标, 返回长度 3 的 Å 向量.
@@ -34,14 +36,14 @@ def prepare_density(experimental: Path, simulated: Path, destination: Path, conv
     """把一对用户密度图写为同一受体条件的模型资产. destination 是已创建的单样本密度目录.
 
     experimental 与 simulated 可为 MRC/map(.gz) 或带同名几何 NPZ 的 NPY.
-    缺省 adaligand 只对实验 MRC 按训练约定换算原点. 显式 mrc 对两张 MRC 都按首采样点换算网格下角点.
+    缺省 mrc 对两张 MRC 都按首采样点换算网格下角点. 显式 adaligand 只对实验 MRC 按训练约定换算原点.
     两种选择下 NPY 和同名 NPZ 均原样复制.
     输出 exp/sim.npy 为 float32 (1,Z,Y,X). 同名 NPZ 中 origin 是网格下角点, voxel_size 是实际间距, 均为 XYZ (3,) Å.
     """
     import numpy as np
     from adaligand_preprocessing.geometry.mrc import load_map, make_canonical_grid
 
-    convention = "adaligand" if convention is None else convention
+    convention = DEFAULT_MAP_CONVENTION if convention is None else convention
     if convention not in ("adaligand", "mrc"):
         raise ValueError("map_convention must be adaligand or mrc")
     for name, source in (("exp", experimental), ("sim", simulated)):
@@ -80,7 +82,7 @@ def prepare_inputs(sample: dict, inputs_root: Path, ccd_directory: Path) -> None
     """在训练使用的实验网格上保存实验密度、对应模拟密度和受体原子表.
 
     输入:
-        - sample: 单样本字典. sample_id 标识其受体条件, 如 "9ter". experimental_map 与 simulated_map 是实验图与对应模拟图, receptor_cif 提供指定受体. map_convention 默认 adaligand, 可显式设为 mrc.
+        - sample: 单样本字典. sample_id 标识其受体条件, 如 "9ter". experimental_map 与 simulated_map 是实验图与对应模拟图, receptor_cif 提供指定受体. map_convention 默认 mrc, 可显式设为 adaligand.
         - inputs_root: 本次运行的资产目录, 如 find/inputs. 使用小写 sample_id 作为子目录名.
         - ccd_directory: 固定化学组分词典的 RDKit 模板缓存, 如 models/ccd, 用于受体残基的键和原子名.
 
@@ -96,7 +98,7 @@ def prepare_inputs(sample: dict, inputs_root: Path, ccd_directory: Path) -> None
     if interpreter and os.path.abspath(interpreter) != os.path.abspath(sys.executable):
         convention = sample.get("map_convention")
         subprocess.run([interpreter, "-B", __file__, sample["sample_id"], sample["experimental_map"], sample["receptor_cif"],
-                        sample["simulated_map"], inputs_root, ccd_directory, "adaligand" if convention is None else convention], check=True)
+                        sample["simulated_map"], inputs_root, ccd_directory, DEFAULT_MAP_CONVENTION if convention is None else convention], check=True)
         return
 
     import gemmi
